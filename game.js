@@ -1,4 +1,4 @@
-// Neon Siege - v9: drones, misiles, singularidades, rebotes, rayos y habilidades activas
+// Neon Siege - v10: nuevos jefes (Abismo, Matriarca, Espectro, Faro) además del Coloso
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
@@ -346,6 +346,7 @@ function boom(x, y, color, n = 8){
 
 function allTargets(owner){
   const out = [];
+  if (owner && owner.boss){ if (!player.dead) out.push(player); for (const e of enemies) out.push(e); return out; }
   if (!player.dead && owner !== player) out.push(player);
   for (const e of enemies) if (e !== owner) out.push(e);
   for (const B of bosses) if (B !== owner) out.push(B);
@@ -607,32 +608,101 @@ function droneStep(){
   }
   for (let i = drones.length-1; i >= 0; i--) if (drones[i].hp <= 0){ boom(drones[i].x, drones[i].y, drones[i].color, 6); drones.splice(i,1); }
 }
-function spawnBoss(){
-  const a = rand(0, PI2);
-  bosses.push({boss:true, name:'COLOSO', x: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.cos(a)*900)), y: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.sin(a)*900)),
-    vx:0, vy:0, r:95, hp:2600, maxHp:2600, rot:0, t:0, color:'#ff3b6b', level:30, score:0, angle:0});
-  bossWarn = 240; sfx('boss'); addShake(14);
+const BOSS_DEFS = {
+  coloso:    {name:'COLOSO',    sub:'Anillos y salvas', r:95, hp:2600, color:'#ff3b6b', reward:1800},
+  abismo:    {name:'ABISMO',    sub:'Singularidades y misiles', r:80, hp:3000, color:'#8a5cff', reward:2400},
+  matriarca: {name:'MATRIARCA', sub:'Enjambres sin fin', r:85, hp:2400, color:'#ffb020', reward:2300},
+  espectro:  {name:'ESPECTRO',  sub:'Salta y rebota', r:70, hp:2200, color:'#6dfcff', reward:2300},
+  faro:      {name:'FARO',      sub:'Rayos que barren el mapa', r:78, hp:3200, color:'#fff2a8', reward:2500},
+};
+let lastBoss = null, bossWarnName = '', bossWarnSub = '';
+function spawnBoss(kind){
+  if (!kind){ const ks = Object.keys(BOSS_DEFS).filter(k => k !== lastBoss); kind = ks[(Math.random()*ks.length)|0]; }
+  lastBoss = kind;
+  const D = BOSS_DEFS[kind], a = rand(0, PI2), mult = 1 + Math.min(40, player.level) * .05, hp = Math.round(D.hp * mult);
+  bosses.push({boss:true, kind, name:D.name, reward:D.reward, x: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.cos(a)*900)), y: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.sin(a)*900)),
+    vx:0, vy:0, r:D.r, hp, maxHp:hp, rot:0, t:0, color:D.color, level:30, score:0, angle:0, beams:[], ghosts:[], warn:0, warnPos:null, aim:{x:0,y:0,active:false}, frenzy:0});
+  bossWarn = 260; bossWarnName = D.name; bossWarnSub = D.sub; sfx('boss'); addShake(14);
+}
+function bossFire(B, ang, sp, dmg, extra){
+  const b = Object.assign({x:B.x+Math.cos(ang)*B.r, y:B.y+Math.sin(ang)*B.r, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, life:170, r:12, dmg, owner:B, col:B.color, pierce:0, age:0}, extra || {});
+  bullets.push(b); return b;
+}
+function distToRay(px, py, ox, oy, ang, L){
+  const dx = px-ox, dy = py-oy, c = Math.cos(ang), s2 = Math.sin(ang), proj = Math.max(0, Math.min(L, dx*c + dy*s2));
+  return Math.abs(-dx*s2 + dy*c) + (dx*c + dy*s2 < 0 ? 9999 : 0);
 }
 function bossStep(B){
   B.t++; B.rot += 0.008;
   let tgt = null, bd = 1e9;
   for (const t of [player, ...enemies]){ if (t.dead) continue; const d = Math.hypot(t.x-B.x, t.y-B.y); if (d < bd){ bd = d; tgt = t; } }
-  if (!tgt) return;
-  const dx = tgt.x-B.x, dy = tgt.y-B.y, d = Math.hypot(dx,dy) || 1;
-  if (d > 380){ B.vx += dx/d*0.06; B.vy += dy/d*0.06; }
-  B.vx *= .96; B.vy *= .96;
-  B.x = Math.max(B.r, Math.min(WORLD-B.r, B.x+B.vx)); B.y = Math.max(B.r, Math.min(WORLD-B.r, B.y+B.vy));
-  const fire = (ang, sp, dmg) => bullets.push({x:B.x+Math.cos(ang)*B.r, y:B.y+Math.sin(ang)*B.r, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, life:170, r:12, dmg, owner:B, col:'#ff3b6b', pierce:0});
+  if (!tgt){ B.aim.active = false; return; }
+  const dx = tgt.x-B.x, dy = tgt.y-B.y, d = Math.hypot(dx,dy) || 1, ang0 = Math.atan2(dy, dx);
   const enraged = B.hp < B.maxHp*0.5;
-  if (B.t % (enraged ? 28 : 42) === 0){ const n = 10; for (let i=0;i<n;i++) fire(B.rot*6 + i/n*PI2, 4.2, 9); }
-  if (B.t % 150 === 0){ const base = Math.atan2(dy,dx); for (let i=-2;i<=2;i++) fire(base + i*0.16, 7.5, 14); }
+  B.aim.x = tgt.x; B.aim.y = tgt.y; B.aim.active = true;
+  const move = (near, far, acc) => { if (d > far){ B.vx += dx/d*acc; B.vy += dy/d*acc; } else if (d < near){ B.vx -= dx/d*acc; B.vy -= dy/d*acc; } B.vx *= .96; B.vy *= .96; B.x = Math.max(B.r, Math.min(WORLD-B.r, B.x+B.vx)); B.y = Math.max(B.r, Math.min(WORLD-B.r, B.y+B.vy)); };
+  switch (B.kind){
+    case 'coloso': {
+      move(0, 380, .06);
+      if (B.t % (enraged ? 28 : 42) === 0){ const n = 10; for (let i=0;i<n;i++) bossFire(B, B.rot*6 + i/n*PI2, 4.2, 9); }
+      if (B.t % 150 === 0){ for (let i=-2;i<=2;i++) bossFire(B, ang0 + i*0.16, 7.5, 14); }
+      break; }
+    case 'abismo': {
+      move(320, 520, .05);
+      if (B.t % (enraged ? 80 : 120) === 0){ for (const sgn of [-1, 1]) fireMissile(B, B.x + Math.cos(ang0 + sgn*1.4)*B.r, B.y + Math.sin(ang0 + sgn*1.4)*B.r, ang0 + sgn*.9, {turn:.045, spd:5.6, life:210, aoe:75}, 15, 11); sfx('missile', .8); }
+      if (B.t % (enraged ? 190 : 290) === 0){
+        const n = enraged ? 2 : 1;
+        for (let i = 0; i < n; i++){ const wx = tgt.x + rand(-90, 90) + (tgt.vx||0)*30, wy = tgt.y + rand(-90, 90) + (tgt.vy||0)*30;
+          bullets.push({x:wx, y:wy, vx:0, vy:0, kind:'well', R:230, life:230, pull:.55, noHit:true, dmg:12, owner:B, col:'#8a5cff', pierce:0, age:0, r:10, spinA:0, spin:enraged?1:0}); }
+        sfx('well'); ring(tgt.x, tgt.y, '#8a5cff', 230, 4);
+      }
+      if (B.t % 200 === 100){ const n = 8; for (let i=0;i<n;i++) bossFire(B, B.rot*4 + i/n*PI2, 3.6, 9, {r:10}); }
+      break; }
+    case 'matriarca': {
+      move(420, 700, .05);
+      const mine = drones.reduce((n, x) => n + (x.owner === B ? 1 : 0), 0), cap = enraged ? 22 : 12;
+      if (B.t % (enraged ? 40 : 70) === 0 && mine < cap){ const a = rand(0, PI2);
+        drones.push({owner:B, kind:'swarm', x:B.x + Math.cos(a)*B.r, y:B.y + Math.sin(a)*B.r, vx:Math.cos(a)*4, vy:Math.sin(a)*4, hp:14, maxHp:14, r:8, dmg:6, spd:enraged ? 6.2 : 5.2, orbit:0, rings:1, cd:0, ph:rand(0,PI2), color:B.color, tgt:null, think:0}); sfx('drone', .6); }
+      if (B.t % 170 === 0){ const n = 6; for (let i=0;i<n;i++) bossFire(B, ang0 + (i-(n-1)/2)*.3, 4.4, 10, {r:10}); }
+      break; }
+    case 'espectro': {
+      move(250, 420, .045);
+      if (B.warn > 0){ B.warn--; if (B.warn === 0 && B.warnPos){
+          B.ghosts.push({x:B.x, y:B.y, life:1}); ring(B.x, B.y, B.color, 100, 5);
+          B.x = B.warnPos.x; B.y = B.warnPos.y; B.vx = B.vy = 0; B.warnPos = null; ring(B.x, B.y, '#fff', 160, 8); sfx('abil'); addShake(8);
+          const n = enraged ? 16 : 12; for (let i=0;i<n;i++) bossFire(B, i/n*PI2 + rand(-.05,.05), 5.2, 11, {bounce:2, growth:1, prism:1, life:230, r:11});
+          const ang1 = Math.atan2(tgt.y-B.y, tgt.x-B.x); for (let i=-1;i<=1;i++) bossFire(B, ang1 + i*.14, 8, 13, {bounce:2, growth:1.1, prism:1, life:200, r:9}); } }
+      else if (B.t % (enraged ? 150 : 210) === 0){
+        const a = rand(0, PI2), dd = rand(280, 360);
+        B.warnPos = {x: Math.max(120, Math.min(WORLD-120, tgt.x + Math.cos(a)*dd)), y: Math.max(120, Math.min(WORLD-120, tgt.y + Math.sin(a)*dd))}; B.warn = 45; sfx('zap', .8);
+      }
+      if (B.t % 70 === 35) bossFire(B, ang0, 7, 12, {bounce:3, growth:1.15, prism:1, life:220, r:10});
+      for (const g of B.ghosts) g.life -= .03; B.ghosts = B.ghosts.filter(g => g.life > 0);
+      break; }
+    case 'faro': {
+      move(0, 300, .045);
+      B.rot += .004;
+      if (B.t % (enraged ? 230 : 300) === 0){
+        const n = enraged ? 4 : 3, sweep = (Math.random() < .5 ? -1 : 1) * (enraged ? .011 : .008);
+        for (let i = 0; i < n; i++) B.beams.push({ang: ang0 + i/n*PI2, t:0, warn:75, dur:70, w: sweep, hitCd:0});
+      }
+      for (const bm of B.beams){
+        bm.t++; if (bm.t === bm.warn){ sfx('boom', .6); addShake(6); }
+        if (bm.t > bm.warn){ bm.ang += bm.w; bm.hitCd--;
+          if (bm.hitCd <= 0){ bm.hitCd = 9; for (const t of [player, ...enemies]){ if (t.dead) continue; if (distToRay(t.x, t.y, B.x, B.y, bm.ang, 1800) < 28 + t.r) hurt(t, 15, B); } }
+          for (const dr of drones){ if (dr.owner !== B && distToRay(dr.x, dr.y, B.x, B.y, bm.ang, 1800) < 28 + dr.r) dr.hp -= 6; } }
+      }
+      B.beams = B.beams.filter(bm => bm.t < bm.warn + bm.dur);
+      if (B.t % 95 === 0 && !B.beams.some(bm => bm.t > bm.warn)){ for (let i=-1;i<=1;i++) bossFire(B, ang0 + i*.22, 7, 12, {r:10}); }
+      break; }
+  }
 }
 function killBoss(B, killer){
-  sfx('boom', 1.4); sfx('level'); addShake(24); ring(B.x, B.y, '#ffd84a', 300, 10); ring(B.x, B.y, '#ff3b6b', 200, 8);
+  sfx('boom', 1.4); sfx('level'); addShake(24); ring(B.x, B.y, '#ffd84a', 300, 10); ring(B.x, B.y, B.color, 200, 8);
   for (let i = 0; i < 4; i++) dropPickup(B.x, B.y);
-  boom(B.x, B.y, '#ff3b6b', 80); boom(B.x, B.y, '#ffd84a', 50);
-  if (killer && killer.xp !== undefined) gainXp(killer, 1800);
-  if (killer === player) player.kills++;
+  boom(B.x, B.y, B.color, 80); boom(B.x, B.y, '#ffd84a', 50);
+  if (killer && killer.xp !== undefined) gainXp(killer, B.reward || 1800);
+  if (killer === player){ player.kills++; floatText(B.x, B.y - 80, '¡' + B.name + ' DERROTADO!', '#ffd84a', 24); }
   bosses.splice(bosses.indexOf(B), 1); bossTimer = 60*45;
 }
 function stepFx(){
@@ -895,12 +965,12 @@ function draw(){
   if (bosses[0]){
     const B = bosses[0];
     ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-220, 12, 440, 24);
-    ctx.fillStyle = '#ff3b6b'; ctx.fillRect(W/2-220, 12, 440*Math.max(0,B.hp)/B.maxHp, 24);
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('JEFE · ' + B.name, W/2, 29); ctx.textAlign = 'left';
+    ctx.fillStyle = B.color; ctx.fillRect(W/2-220, 12, 440*Math.max(0,B.hp)/B.maxHp, 24);
+    ctx.fillStyle = B.kind === 'faro' ? '#1a1a2e' : '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('JEFE · ' + B.name, W/2, 29); ctx.textAlign = 'left';
     const a = Math.atan2(B.y-player.y, B.x-player.x), dd = Math.hypot(B.x-player.x, B.y-player.y);
-    if (dd > Math.min(W,H)/2){ ctx.save(); ctx.translate(W/2 + Math.cos(a)*(Math.min(W,H)/2-30), H/2 + Math.sin(a)*(Math.min(W,H)/2-30)); ctx.rotate(a); ctx.fillStyle = '#ff3b6b'; ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-10,-10); ctx.lineTo(-10,10); ctx.fill(); ctx.restore(); }
+    if (dd > Math.min(W,H)/2){ ctx.save(); ctx.translate(W/2 + Math.cos(a)*(Math.min(W,H)/2-30), H/2 + Math.sin(a)*(Math.min(W,H)/2-30)); ctx.rotate(a); ctx.fillStyle = B.color; ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-10,-10); ctx.lineTo(-10,10); ctx.fill(); ctx.restore(); }
   }
-  if (bossWarn > 0 && Math.floor(bossWarn/20)%2 === 0){ ctx.fillStyle = '#ff3b6b'; ctx.font = 'bold 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡UN JEFE HA APARECIDO!', W/2, 180); ctx.textAlign = 'left'; }
+  if (bossWarn > 0 && Math.floor(bossWarn/20)%2 === 0){ const wc = (bosses[0] && bosses[0].color) || '#ff3b6b'; ctx.fillStyle = wc; ctx.font = 'bold ' + Math.min(34, W/16) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡' + bossWarnName + '!', W/2, 180); ctx.font = '16px system-ui'; ctx.fillStyle = '#fff'; ctx.fillText(bossWarnSub, W/2, 204); ctx.textAlign = 'left'; }
   ctx.fillStyle = muted ? '#ff8fa3' : '#7dff9a'; ctx.font = '12px system-ui'; const soundY = touchMode ? 44 : 100;
   ctx.fillText(muted ? 'Silenciado' + (touchMode ? ' (toca)' : ' (M)') : 'Sonido activo' + (touchMode ? '' : ' (M)'), touchMode ? 14 : 20, soundY);
   uiButtons.push({x: 8, y: soundY - 16, w: 130, h: 26, fn: () => { muted = !muted; }});
@@ -914,7 +984,7 @@ function draw(){
   const m = touchMode ? 0 : 130, mx = W - m - 16, my = H - m - 16;
   if (m) {
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(mx, my, m, m);
-  for (const B of bosses){ ctx.fillStyle = '#ff3b6b'; ctx.fillRect(mx + B.x/WORLD*m - 5, my + B.y/WORLD*m - 5, 10, 10); }
+  for (const B of bosses){ ctx.fillStyle = B.color; ctx.fillRect(mx + B.x/WORLD*m - 5, my + B.y/WORLD*m - 5, 10, 10); }
   for (const e of enemies){ ctx.fillStyle = e.color; ctx.fillRect(mx + e.x/WORLD*m - 2, my + e.y/WORLD*m - 2, 4, 4); }
   ctx.fillStyle = '#19c6ff'; ctx.fillRect(mx + player.x/WORLD*m - 3, my + player.y/WORLD*m - 3, 6, 6);
   }
@@ -948,14 +1018,57 @@ function drawSticks(){
 }
 
 function drawBoss(B){
+  const fl = B.hit ? '#fff' : null;
   ctx.save(); ctx.translate(B.x, B.y);
-  ctx.rotate(B.rot);
-  ctx.fillStyle = B.hit ? '#fff' : '#ff3b6b'; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 8;
-  poly(0, 0, B.r, 6, 0); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = B.hit ? '#fff' : '#a3123a'; poly(0, 0, B.r*.6, 6, Math.PI/6); ctx.fill(); ctx.stroke();
-  ctx.rotate(-B.rot*2.5);
-  for (let i=0;i<6;i++){ ctx.rotate(PI2/6); ctx.fillStyle = '#8a93a8'; ctx.fillRect(B.r*.7, -9, 26, 18); ctx.strokeRect(B.r*.7, -9, 26, 18); }
+  ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 8;
+  switch (B.kind){
+    case 'abismo': {
+      const pulse = 1 + Math.sin(B.t*.05)*.05;
+      ctx.globalAlpha = .18; ctx.fillStyle = B.color; ctx.beginPath(); ctx.arc(0, 0, B.r*1.9*pulse, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      for (let i = 0; i < 3; i++){ ctx.save(); ctx.rotate(B.rot*(i%2 ? -1.6 : 1.3) + i); ctx.strokeStyle = fl || ['#8a5cff','#b58bff','#5b32d6'][i]; ctx.lineWidth = 7 - i; ctx.beginPath(); ctx.ellipse(0, 0, B.r*(1.25 + i*.16), B.r*(.55 + i*.1), 0, 0, 7); ctx.stroke(); ctx.fillStyle = fl || '#d9c4ff'; ctx.beginPath(); ctx.arc(B.r*(1.25 + i*.16), 0, 9, 0, 7); ctx.fill(); ctx.restore(); }
+      const g = ctx.createRadialGradient(0, 0, B.r*.2, 0, 0, B.r*pulse); g.addColorStop(0, '#000'); g.addColorStop(.7, '#120a2e'); g.addColorStop(1, fl || '#8a5cff');
+      ctx.fillStyle = g; ctx.strokeStyle = fl || '#d9c4ff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, B.r*pulse, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(Math.cos(B.t*.02)*B.r*.18, Math.sin(B.t*.02)*B.r*.18, B.r*.12, 0, 7); ctx.fill();
+      break; }
+    case 'matriarca': {
+      ctx.fillStyle = fl || '#ffb020'; ctx.rotate(B.rot*.5); poly(0, 0, B.r, 6, 0); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fl || '#ffd36b'; for (let i = 0; i < 6; i++){ const a = i/6*PI2 + Math.PI/6, cx2 = Math.cos(a)*B.r*.55, cy2 = Math.sin(a)*B.r*.55; poly(cx2, cy2, B.r*.3, 6, 0); ctx.fill(); ctx.lineWidth = 3; ctx.stroke(); }
+      ctx.fillStyle = fl || '#8a4b00'; poly(0, 0, B.r*.32, 6, Math.PI/6); ctx.fill(); ctx.lineWidth = 4; ctx.stroke();
+      ctx.rotate(-B.rot*.5); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-9, -4, 4, 0, 7); ctx.arc(9, -4, 4, 0, 7); ctx.fill();
+      break; }
+    case 'espectro': {
+      ctx.globalAlpha = .5 + Math.sin(B.t*.08)*.15;
+      ctx.rotate(B.rot*2); ctx.fillStyle = fl || `hsla(${(B.t*3)%360}, 90%, 62%, .9)`; ctx.strokeStyle = fl || '#e9ffff'; ctx.lineWidth = 6;
+      poly(0, 0, B.r, 4, 0); ctx.fill(); ctx.stroke();
+      ctx.rotate(-B.rot*4); ctx.globalAlpha = .6; ctx.fillStyle = fl || '#0a1a28'; poly(0, 0, B.r*.5, 4, 0); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1;
+      break; }
+    case 'faro': {
+      ctx.fillStyle = fl || '#fff2a8'; ctx.beginPath(); ctx.arc(0, 0, B.r, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fl || '#d9b84a'; ctx.beginPath(); ctx.arc(0, 0, B.r*.7, 0, 7); ctx.fill(); ctx.lineWidth = 5; ctx.stroke();
+      ctx.rotate(B.rot*5); ctx.fillStyle = fl || '#fffbe0'; for (let i = 0; i < 4; i++){ ctx.rotate(PI2/4); ctx.fillRect(B.r*.55, -11, B.r*.55, 22); ctx.strokeRect(B.r*.55, -11, B.r*.55, 22); }
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, B.r*.25, 0, 7); ctx.fill();
+      break; }
+    default: {
+      ctx.rotate(B.rot);
+      ctx.fillStyle = fl || '#ff3b6b'; poly(0, 0, B.r, 6, 0); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fl || '#a3123a'; poly(0, 0, B.r*.6, 6, Math.PI/6); ctx.fill(); ctx.stroke();
+      ctx.rotate(-B.rot*2.5);
+      for (let i=0;i<6;i++){ ctx.rotate(PI2/6); ctx.fillStyle = '#8a93a8'; ctx.fillRect(B.r*.7, -9, 26, 18); ctx.strokeRect(B.r*.7, -9, 26, 18); } }
+  }
   ctx.restore();
+  // fantasmas del Espectro y destino del salto
+  for (const g of (B.ghosts || [])){ ctx.save(); ctx.globalAlpha = g.life*.35; ctx.translate(g.x, g.y); ctx.rotate(B.rot*2); ctx.fillStyle = B.color; poly(0, 0, B.r, 4, 0); ctx.fill(); ctx.restore(); }
+  if (B.warnPos){ const k = 1 - B.warn/45; ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.globalAlpha = .4 + k*.5; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(B.warnPos.x, B.warnPos.y, B.r*(1.4 - k*.4), 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = B.color; ctx.globalAlpha = .15 + k*.25; ctx.beginPath(); ctx.arc(B.warnPos.x, B.warnPos.y, B.r, 0, 7); ctx.fill(); ctx.restore(); }
+  // rayos del Faro
+  for (const bm of (B.beams || [])){
+    const firing = bm.t >= bm.warn, ex = B.x + Math.cos(bm.ang)*1800, ey = B.y + Math.sin(bm.ang)*1800;
+    ctx.save(); ctx.lineCap = 'butt';
+    if (!firing){ const k = bm.t/bm.warn; ctx.globalAlpha = .25 + .35*Math.abs(Math.sin(bm.t*.3)); ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3 + k*6; ctx.setLineDash([22, 14]); ctx.beginPath(); ctx.moveTo(B.x, B.y); ctx.lineTo(ex, ey); ctx.stroke(); }
+    else { const f = Math.min(1, (bm.warn + bm.dur - bm.t)/12, (bm.t - bm.warn)/4 + .3);
+      ctx.globalAlpha = .28*f; ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 92; ctx.beginPath(); ctx.moveTo(B.x, B.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.globalAlpha = .95*f; ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 40; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 16; ctx.stroke(); }
+    ctx.restore();
+  }
   if (B.hit) B.hit--;
 }
 function drawTank(t){
