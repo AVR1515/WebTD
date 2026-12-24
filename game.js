@@ -1,4 +1,4 @@
-// Neon Siege - v10: nuevos jefes (Abismo, Matriarca, Espectro, Faro) además del Coloso
+// Neon Siege - v11: 5 mapas con obstáculos/peligros y 5 eventos aleatorios
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
@@ -10,7 +10,94 @@ let state = 'menu';           // menu | play | paused
 let playerName = (() => { try { return localStorage.getItem('ns_name') || 'Piloto'; } catch(e){ return 'Piloto'; } })();
 let bestScore = (() => { try { return +localStorage.getItem('ns_best') || 0; } catch(e){ return 0; } })();
 let zoom = 1;
-function startGame(){ if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){} state = 'play'; initAudio(); }
+// ---------- Mapas ----------
+const MAPS = {
+  llanura:    {name:'Llanura Neón', desc:'El campo clásico: espacio abierto y sin obstáculos', bg:'#10142a', grid:'rgba(120,150,255,.09)', border:'#ff3b6b', friction:.92},
+  asteroides: {name:'Campo de Asteroides', desc:'Rocas que bloquean el paso y los disparos', bg:'#0c0f20', grid:'rgba(150,160,220,.07)', border:'#9aa4d6', friction:.92},
+  cristal:    {name:'Laberinto de Cristal', desc:'Muros de cristal: usa las esquinas; los rebotes los reflejan', bg:'#0b1822', grid:'rgba(110,220,255,.08)', border:'#6ee7ff', friction:.92},
+  volcan:     {name:'Arena Volcánica', desc:'Charcos de lava que queman a los tanques', bg:'#1d0f12', grid:'rgba(255,140,90,.07)', border:'#ff7a45', friction:.92},
+  hielo:      {name:'Cuenca Gélida', desc:'Todo resbala: la inercia manda', bg:'#0f1d2e', grid:'rgba(170,225,255,.10)', border:'#bfe9ff', friction:.972},
+};
+const MAP_IDS = Object.keys(MAPS);
+let mapId = (() => { try { const m = localStorage.getItem('ns_map'); return MAPS[m] ? m : 'llanura'; } catch(e){ return 'llanura'; } })();
+let MAP = MAPS[mapId];
+const rocks = [], walls = [], lavas = [];
+function buildMap(id){
+  mapId = id; MAP = MAPS[id]; rocks.length = 0; walls.length = 0; lavas.length = 0;
+  try { localStorage.setItem('ns_map', id); } catch(e){}
+  const C = WORLD/2, clear = (x, y, r) => Math.hypot(x-C, y-C) > r + 340;
+  const tryPlace = (n, fn) => { let k = 0, guard = 0; while (k < n && guard++ < n*30){ if (fn()) k++; } };
+  if (id === 'asteroides'){
+    tryPlace(40, () => { const r = rand(45, 120), x = rand(r+40, WORLD-r-40), y = rand(r+40, WORLD-r-40);
+      if (!clear(x, y, r) || rocks.some(o => Math.hypot(o.x-x, o.y-y) < o.r + r + 90)) return false;
+      rocks.push({x, y, r, rot: rand(0, 6.28), sides: 7 + (Math.random()*4|0)}); return true; });
+  }
+  if (id === 'cristal'){
+    const T = 44, add = (x, y, w, h) => { if (!(x < C+330 && x+w > C-330 && y < C+330 && y+h > C-330)) walls.push({x, y, w, h}); };
+    for (const gx of [600, 1200, 1800, 2400]) for (const gy of [600, 1200, 1800, 2400]){
+      if (Math.random() < .5) add(gx - 240, gy - T/2, 480, T); else add(gx - T/2, gy - 240, T, 480);
+      if (Math.random() < .35) add(gx - T/2 + (Math.random()<.5?-300:300), gy - 150, T, 300);
+    }
+    add(0, 1480, 380, T); add(WORLD-380, 1480, 380, T); add(1480, 0, T, 380); add(1480, WORLD-380, T, 380);
+  }
+  if (id === 'volcan'){
+    tryPlace(14, () => { const r = rand(95, 175), x = rand(r+60, WORLD-r-60), y = rand(r+60, WORLD-r-60);
+      if (!clear(x, y, r) || lavas.some(o => Math.hypot(o.x-x, o.y-y) < o.r + r + 120)) return false; lavas.push({x, y, r, ph: rand(0, 6)}); return true; });
+    tryPlace(16, () => { const r = rand(40, 80), x = rand(r+40, WORLD-r-40), y = rand(r+40, WORLD-r-40);
+      if (!clear(x, y, r) || lavas.some(o => Math.hypot(o.x-x, o.y-y) < o.r + r + 20) || rocks.some(o => Math.hypot(o.x-x, o.y-y) < o.r + r + 80)) return false; rocks.push({x, y, r, rot: rand(0,6.28), sides: 8, dark: 1}); return true; });
+  }
+  // recolocar entidades que hayan quedado dentro de obstáculos
+  for (const sh of shapes){ if (blockedAt(sh.x, sh.y, sh.r + 10)){ const p = freeSpot(sh.r + 10); sh.x = p.x; sh.y = p.y; } }
+  for (const e of enemies){ if (blockedAt(e.x, e.y, e.r + 10)){ const p = freeSpot(e.r + 10); e.x = p.x; e.y = p.y; } }
+}
+function blockedAt(x, y, r){
+  for (const o of rocks) if (Math.hypot(o.x-x, o.y-y) < o.r + r) return true;
+  for (const w of walls){ const cx = Math.max(w.x, Math.min(x, w.x+w.w)), cy = Math.max(w.y, Math.min(y, w.y+w.h)); if (Math.hypot(cx-x, cy-y) < r) return true; }
+  for (const l of lavas) if (Math.hypot(l.x-x, l.y-y) < l.r + r*.5) return true;
+  return false;
+}
+function freeSpot(r){ let x, y, k = 0; do { x = rand(80, WORLD-80); y = rand(80, WORLD-80); } while (blockedAt(x, y, r) && k++ < 60); return {x, y}; }
+// colisión círculo vs obstáculos (empuja y anula la velocidad hacia el obstáculo)
+function resolveObstacles(e){
+  for (const o of rocks){
+    const dx = e.x-o.x, dy = e.y-o.y, d = Math.hypot(dx, dy) || 1, min = e.r + o.r*.92;
+    if (d < min){ const nx = dx/d, ny = dy/d; e.x = o.x + nx*min; e.y = o.y + ny*min; const vn = (e.vx||0)*nx + (e.vy||0)*ny; if (vn < 0){ e.vx -= vn*nx*1.2; e.vy -= vn*ny*1.2; } }
+  }
+  for (const w of walls){
+    const cx = Math.max(w.x, Math.min(e.x, w.x+w.w)), cy = Math.max(w.y, Math.min(e.y, w.y+w.h)), dx = e.x-cx, dy = e.y-cy, d = Math.hypot(dx, dy);
+    if (d < e.r){
+      let nx, ny;
+      if (d > .001){ nx = dx/d; ny = dy/d; } else { const l = e.x - w.x, r2 = w.x+w.w - e.x, t = e.y - w.y, bt = w.y+w.h - e.y, m = Math.min(l, r2, t, bt); if (m === l){ nx=-1; ny=0; } else if (m === r2){ nx=1; ny=0; } else if (m === t){ nx=0; ny=-1; } else { nx=0; ny=1; } }
+      e.x = cx + nx*e.r + (d > .001 ? 0 : nx*2); e.y = cy + ny*e.r + (d > .001 ? 0 : ny*2);
+      const vn = (e.vx||0)*nx + (e.vy||0)*ny; if (vn < 0){ e.vx -= vn*nx*1.2; e.vy -= vn*ny*1.2; }
+    }
+  }
+}
+function bulletHitObstacle(b){
+  if (b.noHit) return;
+  for (const o of rocks){
+    const dx = b.x-o.x, dy = b.y-o.y, d = Math.hypot(dx, dy) || 1;
+    if (d < o.r*.92 + b.r){
+      if (b.bounce > 0){ const nx = dx/d, ny = dy/d, vn = b.vx*nx + b.vy*ny; b.vx -= 2*vn*nx; b.vy -= 2*vn*ny; b.x = o.x + nx*(o.r*.92 + b.r + 1); b.y = o.y + ny*(o.r*.92 + b.r + 1); b.bounce--; b.dmg *= b.growth || 1; sfx('bounce'); ring(b.x, b.y, '#fff', 22, 3); }
+      else { b.life = 0; ring(b.x, b.y, '#aab', 16, 2); }
+      return;
+    }
+  }
+  for (const w of walls){
+    if (b.x > w.x - b.r && b.x < w.x + w.w + b.r && b.y > w.y - b.r && b.y < w.y + w.h + b.r){
+      if (b.bounce > 0){
+        const px = b.x - b.vx, py = b.y - b.vy, fromSide = (px < w.x || px > w.x + w.w) && !(py < w.y || py > w.y + w.h);
+        if (fromSide) b.vx *= -1; else b.vy *= -1;
+        b.x += b.vx*1.5; b.y += b.vy*1.5; b.bounce--; b.dmg *= b.growth || 1; sfx('bounce'); ring(b.x, b.y, '#8ff0ff', 22, 3);
+      } else { b.life = 0; ring(b.x, b.y, '#8ff0ff', 18, 2); }
+      return;
+    }
+  }
+}
+function startGame(){ buildMap(mapId); relocateAll(); if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){} state = 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; }
+function relocateAll(){
+  player.x = WORLD/2; player.y = WORLD/2; player.vx = player.vy = 0;
+}
 function togglePause(){ if (state === 'play') state = 'paused'; else if (state === 'paused') state = 'play'; }
 let treeCenter = false;
 function toggleTree(){ if (state === 'play'){ state = 'tree'; treeCenter = true; } else if (state === 'tree') state = 'play'; }
@@ -37,6 +124,8 @@ addEventListener('keydown', e => {
   if (state === 'menu'){
     if (e.key === 'Enter'){ startGame(); }
     else if (e.key === 'Backspace'){ playerName = playerName.slice(0, -1); }
+    else if (e.key === 'ArrowLeft'){ buildMap(MAP_IDS[(MAP_IDS.indexOf(mapId) + MAP_IDS.length - 1) % MAP_IDS.length]); }
+    else if (e.key === 'ArrowRight'){ buildMap(MAP_IDS[(MAP_IDS.indexOf(mapId) + 1) % MAP_IDS.length]); }
     else if (e.key.length === 1 && /[\p{L}\p{N} _-]/u.test(e.key) && playerName.length < 12){ playerName += e.key; }
     return;
   }
@@ -292,7 +381,7 @@ function spawnEnemy(){
   const allNames = ['Volt','Rex','Nova','Kilo','Zed','Orbit','Pixel','Echo','Blaze','Mako','Ion','Tauro','Lynx','Cobalto','Ámbar','Quasar','Delta','Fénix'];
   const free = allNames.filter(n => !enemies.some(o => o.name === n)), names = free.length ? free : allNames;
   const colors = ['#ff5f6d','#ffa94d','#b58bff','#7dff9a','#ff8fe0'];
-  let x, y; do { x = rand(100, WORLD-100); y = rand(100, WORLD-100); } while (Math.hypot(x-player.x, y-player.y) < 700);
+  let x, y, k = 0; do { x = rand(100, WORLD-100); y = rand(100, WORLD-100); } while ((Math.hypot(x-player.x, y-player.y) < 700 || blockedAt(x, y, 40)) && k++ < 80);
   const e = {x, y, vx:0, vy:0, r:26, angle:0, hp:100, maxHp:100, cd:0, score:0, recoil:0, level:1, xp:0, points:0,
     up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}, color: colors[(Math.random()*colors.length)|0], name: names[(Math.random()*names.length)|0],
     cls:'base', slow:0, frenzy:0, aim:{x:0,y:0,active:false}, team:'e'+Math.random(), target:null, wander: rand(0,6.28), think:0};
@@ -333,7 +422,8 @@ const SHAPE_TYPES = [
 function spawnShape(){
   const q = Math.random();
   const t = q < .05 ? SHAPE_TYPES[3] : q < .55 ? SHAPE_TYPES[0] : q < .82 ? SHAPE_TYPES[1] : SHAPE_TYPES[2];
-  shapes.push({...t, maxHp: t.hp, x: rand(60, WORLD-60), y: rand(60, WORLD-60), rot: rand(0, 6.28), vr: rand(-.01, .01), vx: rand(-.2,.2), vy: rand(-.2,.2)});
+  const sp = freeSpot(t.r + 14);
+  shapes.push({...t, maxHp: t.hp, x: sp.x, y: sp.y, rot: rand(0, 6.28), vr: rand(-.01, .01), vx: rand(-.2,.2), vy: rand(-.2,.2)});
 }
 for (let i = 0; i < 90; i++) spawnShape();
 
@@ -471,6 +561,11 @@ function aiStep(e){
   }
   let mx = 0, my = 0;
   const lowHp = e.hp < e.maxHp * .35;
+  let hazard = null;
+  for (const l of lavas) if (Math.hypot(e.x-l.x, e.y-l.y) < l.r + 60){ hazard = {x:-(l.x-e.x), y:-(l.y-e.y)}; break; }
+  if (!hazard && activeEvent && activeEvent.kind === 'colapso' && Math.hypot(e.x-activeEvent.cx, e.y-activeEvent.cy) > activeEvent.R - 120) hazard = {x: activeEvent.cx-e.x, y: activeEvent.cy-e.y};
+  if (hazard){ const hd = Math.hypot(hazard.x, hazard.y) || 1; mx = hazard.x/hd; my = hazard.y/hd; e.angle = Math.atan2(my, mx); }
+  else
   if (lowHp && e.threat && !e.threat.dead && e.threat.hp > 0){
     const dx = e.x - e.threat.x, dy = e.y - e.threat.y, dist = Math.hypot(dx, dy) || 1;
     mx = dx/dist; my = dy/dist;
@@ -488,8 +583,9 @@ function aiStep(e){
   if (e.slow > 0) e.slow--; if (e.frenzy > 0) e.frenzy--;
   e.aim.active = !!(e.target && e.target.hp > 0 && Math.hypot(e.target.x-e.x, e.target.y-e.y) < 560); if (e.target){ e.aim.x = e.target.x; e.aim.y = e.target.y; }
   const slowM = e.slow > 0 ? .45 : 1;
-  e.vx += mx*d.acc*0.8*slowM; e.vy += my*d.acc*0.8*slowM; e.vx *= .92; e.vy *= .92;
-  e.x = Math.max(e.r, Math.min(WORLD-e.r, e.x+e.vx)); e.y = Math.max(e.r, Math.min(WORLD-e.r, e.y+e.vy));
+  const accM = (1 - MAP.friction) / .08;
+  e.vx += mx*d.acc*0.8*slowM*accM; e.vy += my*d.acc*0.8*slowM*accM; e.vx *= MAP.friction; e.vy *= MAP.friction;
+  e.x = Math.max(e.r, Math.min(WORLD-e.r, e.x+e.vx)); e.y = Math.max(e.r, Math.min(WORLD-e.r, e.y+e.vy)); resolveObstacles(e);
 }
 function killTank(t, killer){
   if (t.boss){ killBoss(t, killer); return; }
@@ -537,6 +633,7 @@ function stepBullets(){
       if (b.life === 1 && b.implode){ explodeAt(b.x, b.y, b.R*1.05, b.dmg*9, b.owner, '#b58bff'); sfx('implode'); addShake(14); }
     }
     b.x += b.vx; b.y += b.vy; b.life--;
+    if (rocks.length || walls.length) bulletHitObstacle(b);
     if (b.bounce > 0){
       let bounced = false;
       if (b.x < b.r){ b.x = b.r; b.vx = Math.abs(b.vx); bounced = true; } else if (b.x > WORLD-b.r){ b.x = WORLD-b.r; b.vx = -Math.abs(b.vx); bounced = true; }
@@ -714,6 +811,63 @@ function stepFx(){
   for (const f of flashes) f.life -= .25;
   for (let i = flashes.length-1; i >= 0; i--) if (flashes[i].life <= 0) flashes.splice(i,1);
 }
+// ---------- Eventos aleatorios ----------
+const EVENTS = {
+  meteoros: {name:'LLUVIA DE METEORITOS', sub:'¡Huye de los círculos rojos!', dur:60*28, col:'#ff7a45'},
+  oro:      {name:'FIEBRE DEL ORO', sub:'Formas doradas: mucha XP', dur:60*30, col:'#ffd84a'},
+  niebla:   {name:'NIEBLA ESPESA', sub:'Visibilidad muy reducida', dur:60*32, col:'#9fb0ff'},
+  marea:    {name:'MAREA KAMIKAZE', sub:'¡Una oleada se acerca!', dur:60*24, col:'#ff4fd8'},
+  colapso:  {name:'COLAPSO', sub:'Quédate dentro de la zona segura', dur:60*46, col:'#ff3b6b'},
+};
+let activeEvent = null, eventTimer = 60*28, lastEvent = null;
+const meteors = [], scorches = [];
+function startEvent(kind){
+  const E = EVENTS[kind]; lastEvent = kind;
+  activeEvent = {kind, t:0, dur:E.dur, name:E.name, col:E.col};
+  bossWarn = 200; bossWarnName = E.name; bossWarnSub = E.sub; sfx('boss'); addShake(8);
+  if (kind === 'oro'){ for (let i = 0; i < 34; i++){ const p = freeSpot(30); shapes.push({sides:4, color:'#ffd700', hp:70, maxHp:70, score:140, r:24, x:p.x, y:p.y, rot:rand(0,6.28), vr:rand(-.02,.02), vx:rand(-.3,.3), vy:rand(-.3,.3), gold:true}); } }
+  if (kind === 'marea') spawnWave(26);
+  if (kind === 'colapso'){ const c = activeEvent; c.cx = Math.max(700, Math.min(WORLD-700, player.x + rand(-250, 250))); c.cy = Math.max(700, Math.min(WORLD-700, player.y + rand(-250, 250))); c.R = 1700; }
+}
+function spawnWave(n){
+  for (let i = 0; i < n; i++){ const a = rand(0, PI2), dd = rand(650, 1100), x = Math.max(60, Math.min(WORLD-60, player.x + Math.cos(a)*dd)), y = Math.max(60, Math.min(WORLD-60, player.y + Math.sin(a)*dd));
+    shapes.push({sides: 3, color: '#ff4fd8', hp: 30, maxHp: 30, score: 20, r: 15, x, y, rot: 0, vr: 0, vx: 0, vy: 0, crasher: true}); }
+}
+function collapseR(ev){ const k = Math.min(1, ev.t / (ev.dur*.8)); return 1700 + (330 - 1700) * k; }
+function endEvent(){
+  const ev = activeEvent; if (!ev) return;
+  if (ev.kind === 'oro') for (let i = shapes.length-1; i >= 0; i--) if (shapes[i].gold){ boom(shapes[i].x, shapes[i].y, '#ffd700', 6); shapes.splice(i,1); }
+  if (!player.dead){ for (let i = 0; i < 3; i++) dropPickup(player.x, player.y); floatText(player.x, player.y - 60, '¡Evento superado!', ev.col, 20); gainXp(player, 150); sfx('level'); }
+  activeEvent = null; eventTimer = 60 * rand(70, 105);
+}
+function updateEvents(){
+  if (!activeEvent){
+    if (--eventTimer <= 0){
+      const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && bosses.length));
+      startEvent(ks[(Math.random()*ks.length)|0]);
+    }
+  } else {
+    const ev = activeEvent; ev.t++;
+    if (ev.kind === 'meteoros' && ev.t % 34 === 0 && ev.t < ev.dur - 90){
+      const near = Math.random() < .6, ox = near ? player.x + rand(-420, 420) : rand(100, WORLD-100), oy = near ? player.y + rand(-420, 420) : rand(100, WORLD-100);
+      meteors.push({x: Math.max(60, Math.min(WORLD-60, ox)), y: Math.max(60, Math.min(WORLD-60, oy)), t:0, warn:72, R:100});
+    }
+    if (ev.kind === 'oro' && ev.t % 45 === 0 && shapes.filter(x => x.gold).length < 36){ const a = rand(0, PI2), dd = rand(300, 900), x = Math.max(60, Math.min(WORLD-60, player.x + Math.cos(a)*dd)), y = Math.max(60, Math.min(WORLD-60, player.y + Math.sin(a)*dd)); if (!blockedAt(x, y, 30)) shapes.push({sides:4, color:'#ffd700', hp:70, maxHp:70, score:140, r:24, x, y, rot:0, vr:.02, vx:rand(-.3,.3), vy:rand(-.3,.3), gold:true}); }
+    if (ev.kind === 'marea' && ev.t === Math.floor(ev.dur*.5)){ spawnWave(18); sfx('boss', .7); }
+    if (ev.kind === 'colapso'){
+      ev.R = collapseR(ev);
+      for (const t of [player, ...enemies]){ if (t.dead) continue; if (Math.hypot(t.x-ev.cx, t.y-ev.cy) > ev.R){ if (!(t.shield > 0)){ t.hp -= .55; t.hit = t.hit || 0; if (t === player){ hurtFlash = Math.max(hurtFlash, .45); if (ev.t % 20 === 0) sfx('hurt', .5); } if (t.hp <= 0) killTank(t, null); } } }
+    }
+    if (ev.t >= ev.dur) endEvent();
+  }
+  for (const m of meteors){
+    m.t++;
+    if (m.t === m.warn){ explodeAt(m.x, m.y, m.R, 45, null, '#ff7a45'); addShake(Math.max(0, 12 - Math.hypot(m.x-player.x, m.y-player.y)/60)); scorches.push({x:m.x, y:m.y, r:m.R*.7, life:1}); boom(m.x, m.y, '#ffb347', 18); sfx('boom', .8); }
+  }
+  for (let i = meteors.length-1; i >= 0; i--) if (meteors[i].t > meteors[i].warn + 2) meteors.splice(i,1);
+  for (const sc of scorches) sc.life -= .004;
+  for (let i = scorches.length-1; i >= 0; i--) if (scorches[i].life <= 0) scorches.splice(i,1);
+}
 let crashTimer = 200;
 function spawnCrasher(){
   const a = rand(0, PI2), dd = rand(650, 900);
@@ -725,6 +879,15 @@ function update(){
   stepFx();
   if (!player.dead){ player.time++; if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
   if (--crashTimer <= 0){ crashTimer = Math.max(90, 260 - player.level*6); const n = shapes.filter(s => s.crasher).length; if (!player.dead && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
+  updateEvents();
+  if (lavas.length){
+    for (const t of [player, ...enemies]){
+      if (t.dead) continue;
+      for (const l of lavas){ if (Math.hypot(t.x-l.x, t.y-l.y) < l.r*.95 + t.r*.2){
+        if (!(t.shield > 0)){ t.hp -= .3; if (t === player){ hurtFlash = Math.max(hurtFlash, .3); if (Math.random() < .08) sfx('hurt', .4); } if (Math.random() < .25) particles.push({x:t.x+rand(-10,10), y:t.y+rand(-10,10), vx:rand(-.5,.5), vy:rand(-1.5,-.5), life:.7, color:'#ff9a3c'}); if (t.hp <= 0){ killTank(t, null); break; } }
+        break; } }
+    }
+  }
   for (const p of pickups){
     p.life--; p.t += .08;
     if (!player.dead){
@@ -742,10 +905,11 @@ function update(){
   let ay = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
   let len = Math.hypot(ax, ay) || 1, power = 1;
   if (moveStick.id !== null){ const v = stickVec(moveStick); if (v.m > .12){ ax = v.x; ay = v.y; len = Math.hypot(ax, ay) || 1; power = v.m; } }
-  const _a = derived(player).acc * (player.slow > 0 ? .45 : 1); player.vx += ax/len * _a * power; player.vy += ay/len * _a * power;
-  player.vx *= 0.92; player.vy *= 0.92;
+  const _a = derived(player).acc * (player.slow > 0 ? .45 : 1) * ((1 - MAP.friction) / .08); player.vx += ax/len * _a * power; player.vy += ay/len * _a * power;
+  player.vx *= MAP.friction; player.vy *= MAP.friction;
   player.x = Math.max(player.r, Math.min(WORLD-player.r, player.x + player.vx));
   player.y = Math.max(player.r, Math.min(WORLD-player.r, player.y + player.vy));
+  resolveObstacles(player);
   const cx = W/2, cy = H/2;
   let touchFire = false;
   if (aimStick.id !== null){ const v = stickVec(aimStick); if (v.m > .15){ player.angle = Math.atan2(v.y, v.x); touchFire = true; } }
@@ -778,7 +942,7 @@ function update(){
         }
       }
     }
-    s.x += s.vx; s.y += s.vy; s.rot += s.vr;
+    s.x += s.vx; s.y += s.vy; s.rot += s.vr; if (rocks.length || walls.length) resolveObstacles(s);
     if (s.x < 30 || s.x > WORLD-30) s.vx *= -1;
     if (s.y < 30 || s.y > WORLD-30) s.vy *= -1;
     for (const b of bullets){
@@ -814,20 +978,21 @@ function poly(x, y, r, n, rot){
 }
 
 function draw(){
-  ctx.fillStyle = '#10142a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = MAP.bg; ctx.fillRect(0, 0, W, H);
   const zt = Math.max(.6, 1 - (player.level-1)*.014 - (player.r-26)*.004); zoom += (zt - zoom) * .03;
   const viewW = W/zoom, viewH = H/zoom, camX = player.x - viewW/2, camY = player.y - viewH/2;
   const sx = (Math.random()-.5)*shake, sy = (Math.random()-.5)*shake;
   ctx.save(); ctx.translate(W/2 + sx, H/2 + sy); ctx.scale(zoom, zoom); ctx.translate(-player.x, -player.y);
   // grid
-  ctx.strokeStyle = 'rgba(120,150,255,.09)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = MAP.grid; ctx.lineWidth = 1;
   const g = 50;
   ctx.beginPath();
   for (let x = Math.floor(camX/g)*g; x < camX + viewW + g; x += g){ ctx.moveTo(x, camY); ctx.lineTo(x, camY+viewH); }
   for (let y = Math.floor(camY/g)*g; y < camY + viewH + g; y += g){ ctx.moveTo(camX, y); ctx.lineTo(camX+viewW, y); }
   ctx.stroke();
   // world border
-  ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, WORLD, WORLD);
+  ctx.strokeStyle = MAP.border; ctx.lineWidth = 4; ctx.strokeRect(0, 0, WORLD, WORLD);
+  drawTerrain();
 
   for (const p of pickups){
     const P = PICK[p.type], pulse = 1 + Math.sin(p.t*2)*.12;
@@ -840,6 +1005,7 @@ function draw(){
   for (const s of shapes){
     ctx.fillStyle = s.hit ? '#fff' : s.color; ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4;
     poly(s.x, s.y, s.r, s.sides, s.rot); ctx.fill(); ctx.stroke();
+    if (s.gold){ ctx.save(); ctx.globalAlpha = .55 + .35*Math.sin(performance.now()/160 + s.x); ctx.fillStyle = '#fff6b0'; const sx2 = s.x + Math.cos(s.rot*3)*s.r*.6, sy2 = s.y + Math.sin(s.rot*3)*s.r*.6; ctx.fillRect(sx2-2, sy2-7, 4, 14); ctx.fillRect(sx2-7, sy2-2, 14, 4); ctx.restore(); }
     if (s.crasher){ ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s.x + Math.cos(s.rot)*5, s.y + Math.sin(s.rot)*5, 3, 0, 7); ctx.fill(); }
     if (s.hp < s.maxHp){
       ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(s.x - 20, s.y + s.r + 8, 40, 5);
@@ -894,6 +1060,7 @@ function draw(){
   }
   ctx.globalAlpha = 1;
   for (const B of bosses) drawBoss(B);
+  drawMeteors();
   for (const e of enemies) drawTank(e);
   if (!player.dead) drawTank(player);
   for (const r of rings){ ctx.globalAlpha = Math.max(0, r.life); ctx.strokeStyle = r.color; ctx.lineWidth = r.w; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke(); }
@@ -907,6 +1074,11 @@ function draw(){
     const g = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*.35, W/2, H/2, Math.max(W,H)*.7);
     g.addColorStop(0, 'rgba(255,40,80,0)'); g.addColorStop(1, 'rgba(255,40,80,' + (hurtFlash*.55) + ')');
     ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  }
+  if (activeEvent && activeEvent.kind === 'niebla'){
+    const ev = activeEvent, f = Math.min(1, ev.t/90, (ev.dur - ev.t)/90), r0 = Math.min(W,H)*.2, r1 = Math.min(W,H)*.5;
+    const g = ctx.createRadialGradient(W/2, H/2, r0, W/2, H/2, r1); g.addColorStop(0, 'rgba(10,14,30,0)'); g.addColorStop(1, 'rgba(10,14,30,' + (.97*f) + ')');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
   // HUD
   uiButtons = [];
@@ -962,6 +1134,12 @@ function draw(){
       });
       ctx.textAlign = 'left';
     } }
+  if (activeEvent){
+    const ev = activeEvent, by = bosses[0] ? 44 : 12, bw = Math.min(300, W - 380 > 200 ? 300 : 220), left = W/2 - bw/2, k = 1 - ev.t/ev.dur;
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(left, by, bw, 26);
+    ctx.fillStyle = ev.col; ctx.globalAlpha = .85; ctx.fillRect(left, by, bw*k, 26); ctx.globalAlpha = 1;
+    ctx.fillStyle = ev.col === '#ffd84a' || ev.col === '#9fb0ff' ? '#0b1020' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(ev.name + ' · ' + Math.ceil((ev.dur - ev.t)/60) + 's', W/2, by + 17); ctx.textAlign = 'left';
+  }
   if (bosses[0]){
     const B = bosses[0];
     ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-220, 12, 440, 24);
@@ -984,6 +1162,10 @@ function draw(){
   const m = touchMode ? 0 : 130, mx = W - m - 16, my = H - m - 16;
   if (m) {
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(mx, my, m, m);
+  ctx.fillStyle = 'rgba(160,170,210,.5)'; for (const o of rocks) ctx.fillRect(mx + o.x/WORLD*m - 1.5, my + o.y/WORLD*m - 1.5, 3, 3);
+  ctx.fillStyle = 'rgba(110,231,255,.7)'; for (const w of walls) ctx.fillRect(mx + w.x/WORLD*m, my + w.y/WORLD*m, Math.max(1.5, w.w/WORLD*m), Math.max(1.5, w.h/WORLD*m));
+  ctx.fillStyle = 'rgba(255,120,40,.7)'; for (const l of lavas) { ctx.beginPath(); ctx.arc(mx + l.x/WORLD*m, my + l.y/WORLD*m, Math.max(2, l.r/WORLD*m), 0, 7); ctx.fill(); }
+  if (activeEvent && activeEvent.kind === 'colapso'){ ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx + activeEvent.cx/WORLD*m, my + activeEvent.cy/WORLD*m, activeEvent.R/WORLD*m, 0, 7); ctx.stroke(); }
   for (const B of bosses){ ctx.fillStyle = B.color; ctx.fillRect(mx + B.x/WORLD*m - 5, my + B.y/WORLD*m - 5, 10, 10); }
   for (const e of enemies){ ctx.fillStyle = e.color; ctx.fillRect(mx + e.x/WORLD*m - 2, my + e.y/WORLD*m - 2, 4, 4); }
   ctx.fillStyle = '#19c6ff'; ctx.fillRect(mx + player.x/WORLD*m - 3, my + player.y/WORLD*m - 3, 6, 6);
@@ -1017,6 +1199,48 @@ function drawSticks(){
   dr(aimStick, '#ff8f6b', {x: W - STICK_R - 40, y: H - STICK_R - 40, t: 'DISPARAR'});
 }
 
+function drawTerrain(){
+  const t = performance.now();
+  for (const sc of scorches){ ctx.globalAlpha = Math.max(0, sc.life)*.5; ctx.fillStyle = '#1a0d08'; ctx.beginPath(); ctx.arc(sc.x, sc.y, sc.r, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  if (mapId === 'hielo'){ ctx.strokeStyle = 'rgba(200,235,255,.07)'; ctx.lineWidth = 3; ctx.beginPath(); for (let i = 0; i < 40; i++){ const x = (i*397)%WORLD, y = (i*811)%WORLD; ctx.moveTo(x, y); ctx.lineTo(x + 90, y + 40); ctx.lineTo(x + 140, y + 20); } ctx.stroke(); }
+  for (const l of lavas){
+    const pulse = 1 + Math.sin(t/500 + l.ph)*.04, g = ctx.createRadialGradient(l.x, l.y, l.r*.2, l.x, l.y, l.r*pulse*1.15);
+    g.addColorStop(0, '#ffd36b'); g.addColorStop(.45, '#ff7a1a'); g.addColorStop(.85, '#b3250a'); g.addColorStop(1, 'rgba(120,20,5,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(l.x, l.y, l.r*pulse*1.15, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,140,.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(l.x, l.y, l.r*.6*(1 + Math.sin(t/300 + l.ph)*.08), 0, 7); ctx.stroke();
+  }
+  for (const o of rocks){
+    ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot);
+    ctx.fillStyle = o.dark ? '#3a2a2a' : '#363b52'; ctx.strokeStyle = o.dark ? '#6a4a44' : '#5b6285'; ctx.lineWidth = 6;
+    ctx.beginPath(); for (let i = 0; i < o.sides; i++){ const a = i/o.sides*PI2, rr = o.r*(.88 + ((i*37 + o.x|0)%7)/40); ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a)*rr, Math.sin(a)*rr); } ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.arc(o.r*.25, -o.r*.2, o.r*.22, 0, 7); ctx.arc(-o.r*.3, o.r*.25, o.r*.15, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  for (const w of walls){
+    ctx.fillStyle = 'rgba(110,231,255,.16)'; ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.strokeStyle = '#8ff0ff'; ctx.lineWidth = 4; ctx.strokeRect(w.x, w.y, w.w, w.h);
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); if (w.w > w.h){ ctx.moveTo(w.x + 12, w.y + 10); ctx.lineTo(w.x + w.w*.45, w.y + 10); } else { ctx.moveTo(w.x + 10, w.y + 12); ctx.lineTo(w.x + 10, w.y + w.h*.45); } ctx.stroke();
+  }
+  // colapso: zona segura
+  if (activeEvent && activeEvent.kind === 'colapso'){
+    const ev = activeEvent; ctx.save(); ctx.beginPath(); ctx.rect(-4000, -4000, WORLD + 8000, WORLD + 8000); ctx.arc(ev.cx, ev.cy, ev.R, 0, PI2, true); ctx.fillStyle = 'rgba(255,40,70,' + (.16 + Math.sin(t/200)*.04) + ')'; ctx.fill('evenodd'); ctx.restore();
+    ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 6; ctx.setLineDash([26, 16]); ctx.beginPath(); ctx.arc(ev.cx, ev.cy, ev.R, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+function drawMeteors(){
+  for (const m of meteors){
+    const k = Math.min(1, m.t/m.warn);
+    if (m.t < m.warn){
+      ctx.fillStyle = 'rgba(255,60,30,' + (.08 + k*.18) + ')'; ctx.beginPath(); ctx.arc(m.x, m.y, m.R, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,120,70,' + (.4 + .4*Math.abs(Math.sin(m.t*.3))) + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(m.x, m.y, m.R, 0, 7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,200,150,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(m.x, m.y, m.R*(1-k), 0, 7); ctx.stroke();
+      const fy = m.y - (1-k)*(1-k)*900, fr = 14 + k*16;
+      ctx.fillStyle = 'rgba(255,150,60,.35)'; ctx.beginPath(); ctx.moveTo(m.x - fr*.8, fy); ctx.lineTo(m.x, fy - 160 - (1-k)*160); ctx.lineTo(m.x + fr*.8, fy); ctx.fill();
+      ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(m.x, fy, fr, 0, 7); ctx.fill(); ctx.fillStyle = '#fff4c8'; ctx.beginPath(); ctx.arc(m.x, fy, fr*.5, 0, 7); ctx.fill();
+    }
+  }
+}
 function drawBoss(B){
   const fl = B.hit ? '#fff' : null;
   ctx.save(); ctx.translate(B.x, B.y);
@@ -1171,7 +1395,14 @@ function drawOverlay(){
   ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui'; ctx.fillText(playerName + (Math.floor(performance.now()/500)%2 ? '|' : ''), cx, ny + 29);
   ctx.fillStyle = '#6b7bb8'; ctx.font = '11px system-ui'; ctx.fillText(touchMode ? 'toca para cambiar tu nombre' : 'escribe tu nombre', cx, ny + 58);
   uiButtons.push({x: cx - nw/2, y: ny, w: nw, h: 44, fn: () => { const v = prompt('Tu nombre (máx. 12)', playerName); if (v !== null) playerName = v.slice(0, 12); }});
-  const by = ny + (small ? 68 : 84);
+  const my2 = ny + (small ? 74 : 92);
+  ctx.fillStyle = '#ffd84a'; ctx.font = 'bold ' + (small ? 15 : 18) + 'px system-ui'; ctx.fillText(MAP.name, cx, my2 + 6);
+  ctx.fillStyle = '#7f90d0'; ctx.font = (small ? 11 : 12) + 'px system-ui'; ctx.fillText(MAP.desc, cx, my2 + 24);
+  { const nI = MAP_IDS.indexOf(mapId), prev = () => buildMap(MAP_IDS[(nI + MAP_IDS.length - 1) % MAP_IDS.length]), next = () => buildMap(MAP_IDS[(nI + 1) % MAP_IDS.length]);
+    ctx.fillStyle = '#19c6ff'; ctx.font = 'bold 26px system-ui'; ctx.fillText('◀', cx - 170, my2 + 8); ctx.fillText('▶', cx + 170, my2 + 8);
+    uiButtons.push({x: cx - 200, y: my2 - 18, w: 56, h: 40, fn: prev}, {x: cx + 144, y: my2 - 18, w: 56, h: 40, fn: next});
+    MAP_IDS.forEach((id, i) => { ctx.fillStyle = id === mapId ? '#ffd84a' : '#3b4676'; ctx.beginPath(); ctx.arc(cx + (i - (MAP_IDS.length-1)/2)*16, my2 + 38, 4, 0, 7); ctx.fill(); }); }
+  const by = ny + (small ? 118 : 146);
   ctx.fillStyle = '#19c6ff'; ctx.fillRect(cx - 120, by, 240, 54); ctx.fillStyle = '#04121c'; ctx.font = 'bold 22px system-ui'; ctx.fillText('JUGAR', cx, by + 35);
   uiButtons.push({x: cx - 120, y: by, w: 240, h: 54, fn: startGame});
   ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 14px system-ui'; ctx.fillText('Mejor puntuación: ' + bestScore, cx, by + 78);
@@ -1183,4 +1414,5 @@ function drawOverlay(){
   ctx.textAlign = 'left';
 }
 function loop(){ update(); draw(); drawSticks(); drawOverlay(); requestAnimationFrame(loop); }
+buildMap(mapId);
 loop();
