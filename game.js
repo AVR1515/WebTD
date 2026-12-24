@@ -1,4 +1,4 @@
-// Neon Siege - v7: modo un jugador mejorado (menú, pausa, potenciadores, kamikazes, IA, zoom)
+// Neon Siege - v8: árbol de evolución de 3 niveles, 4 ramas y visor del árbol
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
@@ -12,6 +12,7 @@ let bestScore = (() => { try { return +localStorage.getItem('ns_best') || 0; } c
 let zoom = 1;
 function startGame(){ if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){} state = 'play'; initAudio(); }
 function togglePause(){ if (state === 'play') state = 'paused'; else if (state === 'paused') state = 'play'; }
+function toggleTree(){ if (state === 'play') state = 'tree'; else if (state === 'tree') state = 'play'; }
 const keys = {};
 function doUpgrade(i){
   if (player.dead || player.points <= 0) return;
@@ -20,16 +21,16 @@ function doUpgrade(i){
 }
 function pendingClasses(){
   if (player.dead) return null;
-  if (player.level >= CLS_LEVEL && player.cls === 'base') return ['duo','sniper','burst'];
-  if (player.level >= CLS2_LEVEL && TIER2[player.cls]) return TIER2[player.cls];
-  return null;
+  return nextOptions(player.cls, player.level);
 }
 function pickClass(i){
   const opts = pendingClasses();
   if (!opts || !opts[i]) return;
-  const tier2 = player.cls !== 'base';
-  player.cls = opts[i]; sfx('evolve'); ring(player.x, player.y, tier2 ? '#b58bff' : '#19c6ff', tier2 ? 180 : 140, tier2 ? 8 : 6);
-  keys['w'] = keys['e'] = keys['q'] = false;
+  const depth = DEPTH[player.cls], before = derived(player).maxHp;
+  player.cls = opts[i];
+  player.hp += Math.max(0, derived(player).maxHp - before);
+  sfx('evolve'); ring(player.x, player.y, ['#19c6ff', '#b58bff', '#ffd84a'][depth] || '#fff', 140 + depth*40, 6 + depth*2);
+  if (depth === 2){ addShake(10); ring(player.x, player.y, '#ff8fe0', 260, 10); }
 }
 addEventListener('keydown', e => {
   if (state === 'menu'){
@@ -38,12 +39,14 @@ addEventListener('keydown', e => {
     else if (e.key.length === 1 && /[\p{L}\p{N} _-]/u.test(e.key) && playerName.length < 12){ playerName += e.key; }
     return;
   }
+  if (e.key.toLowerCase() === 't'){ toggleTree(); return; }
+  if (state === 'tree'){ if (e.key === 'Escape' || e.key === 'Enter') toggleTree(); return; }
   if (e.key === 'Escape' || e.key.toLowerCase() === 'p'){ togglePause(); return; }
   if (state !== 'play') { if (e.key === 'Enter') togglePause(); return; }
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key);
   if (n >= 1 && n <= 6) doUpgrade(n-1);
-  const ci = {q:0, w:1, e:2}[e.key.toLowerCase()];
+  const ci = {z:0, x:1, c:2, v:3}[e.key.toLowerCase()];
   if (ci !== undefined) pickClass(ci);
   if (e.key.toLowerCase() === 'm') muted = !muted;
   if (e.key.toLowerCase() === 'n') musicOn = !musicOn;
@@ -184,14 +187,49 @@ Object.assign(CLASSES, {
   storm:   {name:'Tormenta', rl:1.8, dm:.5, sp:.95, barrels:[-.6,-.3,0,.3,.6].map(a=>B(0,30,22,a,0,1))},
   mortar:  {name:'Mortero', rl:3.0, dm:4, sp:.55, big:1, barrels:[B(0,28,38)]},
 });
-const TIER2 = {duo:['quad','heavy'], sniper:['rail','assassin'], burst:['storm','mortar']};
-const CLS_LEVEL = 4, CLS2_LEVEL = 9;
+CLASSES.mortar.rad = 18;
+const ring8 = (n, len, w) => Array.from({length: n}, (_, i) => B(0, len, w, i * Math.PI * 2 / n));
+const fan = (n, spread, len, w) => Array.from({length: n}, (_, i) => B(0, len, w, (i - (n-1)/2) * spread, 0, 1));
+Object.assign(CLASSES, {
+  // --- rama Bastión (nueva): tanques pesados ---
+  bastion:  {name:'Bastión', rl:1.5, dm:1.6, sp:.8, rad:13, hp:1.5, mv:.85, barrels:[B(0,34,34)]},
+  fortress: {name:'Fortaleza', rl:1.5, dm:1.4, sp:.8, rad:12, hp:2, mv:.8, barrels:[B(-12,34,26), B(12,34,26,0,6)]},
+  siege:    {name:'Asedio', rl:2.6, dm:3.2, sp:.7, rad:20, hp:1.6, mv:.8, big:1, barrels:[B(0,36,44)]},
+  // --- nivel 3 ---
+  octo:     {name:'Octeto', rl:1.1, dm:.5, sp:1, barrels: ring8(8, 32, 15)},
+  cross:    {name:'Cruz Veloz', rl:.55, dm:.45, sp:1.15, barrels: ring8(4, 38, 12)},
+  trio:     {name:'Trío Pesado', rl:1.2, dm:1.2, sp:1.1, rad:11, barrels:[B(-17,40,22), B(0,48,22), B(17,40,22,0,7)]},
+  lancers:  {name:'Lanceros', rl:1.1, dm:1.4, sp:1.9, pierce:1, barrels:[B(-12,58,14), B(12,58,14,0,8)]},
+  tesla:    {name:'Tesla', rl:4.6, dm:8, sp:2.3, rad:13, pierce:6, barrels:[B(0,72,22)]},
+  twinrail: {name:'Rail Doble', rl:3, dm:3.4, sp:2.1, pierce:3, barrels:[B(-10,66,12), B(10,66,12,0,8)]},
+  ghost:    {name:'Fantasma', rl:1.9, dm:3.3, sp:2.7, barrels:[B(0,90,12)]},
+  hunter:   {name:'Cazador', rl:1.3, dm:1.7, sp:2.1, barrels:[B(0,80,12), B(0,62,24,0,6)]},
+  tempest:  {name:'Tempestad', rl:2, dm:.45, sp:.95, barrels: fan(9, .17, 30, 20)},
+  hail:     {name:'Granizo', rl:.75, dm:.35, sp:1.1, barrels: fan(5, .1, 32, 18)},
+  titan:    {name:'Titán', rl:4, dm:7, sp:.5, big:1, rad:28, barrels:[B(0,30,54)]},
+  cluster:  {name:'Racimo', rl:3, dm:2.6, sp:.6, big:1, rad:16, barrels: fan(3, .38, 30, 28)},
+  citadel:  {name:'Ciudadela', rl:1.4, dm:1.3, sp:.9, rad:12, hp:3, mv:.7, barrels: ring8(4, 32, 26)},
+  bulwark:  {name:'Baluarte', rl:1.2, dm:1.7, sp:.9, rad:13, hp:2.6, mv:.75, barrels:[B(0,36,42)]},
+  breaker:  {name:'Demoledor', rl:3, dm:3.8, sp:.75, big:1, rad:22, pierce:2, hp:1.8, mv:.8, barrels:[B(0,38,50)]},
+  rampart:  {name:'Muralla', rl:2.2, dm:2.4, sp:.8, big:1, rad:18, hp:3, mv:.7, barrels:[B(-15,34,30), B(15,34,30,0,8)]},
+});
+// árbol de evolución: cada clase -> opciones siguientes. Niveles requeridos por profundidad.
+const NEXT = {
+  base:['duo','sniper','burst','bastion'],
+  duo:['quad','heavy'], sniper:['rail','assassin'], burst:['storm','mortar'], bastion:['fortress','siege'],
+  quad:['octo','cross'], heavy:['trio','lancers'], rail:['tesla','twinrail'], assassin:['ghost','hunter'],
+  storm:['tempest','hail'], mortar:['titan','cluster'], fortress:['citadel','bulwark'], siege:['breaker','rampart'],
+};
+const TIER_LV = [4, 9, 15];
+const DEPTH = {base:0}, PARENT = {};
+(function walk(c, d){ for (const n of (NEXT[c] || [])){ DEPTH[n] = d+1; PARENT[n] = c; walk(n, d+1); } })('base', 0);
+function nextOptions(cls, level){ const o = NEXT[cls]; return o && level >= TIER_LV[DEPTH[cls]] ? o : null; }
 const bosses = [];
 let bossTimer = 60*40, bossWarn = 0;
 const xpNeed = l => 40 + l * 35;
 function derived(t){
-  const u = t.up;
-  return {maxHp: 100 + u.maxHp*25, dmg: 10 + u.bdmg*4, spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6), acc: 0.45 + u.move*0.05, regen: 0.02 + u.regen*0.03};
+  const u = t.up, cc = CLASSES[t.cls || 'base'];
+  return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1), dmg: 10 + u.bdmg*4, spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6), acc: (0.45 + u.move*0.05) * (cc.mv || 1), regen: 0.02 + u.regen*0.03};
 }
 function gainXp(t, n){
   if (t.xpBoost > 0) n *= 2;
@@ -266,7 +304,7 @@ function shoot(t){
     const fx = Math.cos(ang), fy = Math.sin(ang), px = -fy, py = fx;
     const bx = t.x + fx * (t.r + br.len) + px * br.o, by = t.y + fy * (t.r + br.len) + py * br.o;
     const sp = d.spd * c.sp * (1 + (br.sp ? rand(-.08,.08) : 0));
-    bullets.push({x: bx, y: by, vx: fx*sp + t.vx*.5, vy: fy*sp + t.vy*.5, life: c.big ? 110 : c.sp > 1.5 ? 70 : 80, r: c.big ? 18 : c.dm > 2 ? 11 : 9, dmg: d.dmg * c.dm, owner: t, col: t.color, pierce: c.pierce || 0});
+    bullets.push({x: bx, y: by, vx: fx*sp + t.vx*.5, vy: fy*sp + t.vy*.5, life: c.big ? 110 : c.sp > 1.5 ? 70 : 80, r: c.rad || (c.dm > 2 ? 11 : 9), dmg: d.dmg * c.dm, owner: t, col: t.color, pierce: c.pierce || 0});
   }
   t.vx -= Math.cos(t.angle) * 0.6; t.vy -= Math.sin(t.angle) * 0.6;
 }
@@ -274,8 +312,7 @@ function aiStep(e){
   const d = derived(e);
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= 0.85;
-  if (e.level >= CLS2_LEVEL && TIER2[e.cls]){ const o = TIER2[e.cls]; e.cls = o[(Math.random()*2)|0]; }
-  if (e.level >= CLS_LEVEL && e.cls === 'base'){ const ks = ['duo','sniper','burst']; e.cls = ks[(Math.random()*3)|0]; }
+  { const o = nextOptions(e.cls, e.level); if (o) e.cls = o[(Math.random()*o.length)|0]; }
   if (e.points > 0){ const k = Object.keys(e.up)[(Math.random()*6)|0]; if (e.up[k] < 7){ e.up[k]++; e.points--; } }
   e.think--;
   if (e.think <= 0){
@@ -544,8 +581,9 @@ function draw(){
     fx.forEach((f, i) => { const x = W/2 - 80 + 0, y = H - 74 - i*20, c = PICK[f[0]].c;
       ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x, y, 160, 15); ctx.fillStyle = c; ctx.fillRect(x, y, 160*Math.min(1, f[2]/f[3]), 15);
       ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(f[1], x + 80, y + 12); ctx.fillStyle = '#fff'; ctx.fillText(f[1], x + 80, y + 12); ctx.textAlign = 'left'; }); }
-  { const bx = touchMode ? W/2 - 20 : W/2 + 200, by = touchMode ? 8 : 12;
-    if (state === 'play') { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(bx, by, 40, 30); ctx.fillStyle = '#fff'; ctx.fillRect(bx + 13, by + 8, 5, 14); ctx.fillRect(bx + 22, by + 8, 5, 14); uiButtons.push({x: bx, y: by, w: 40, h: 30, fn: togglePause}); } }
+  { const bx = touchMode ? W/2 - 56 : W/2 + 232, by = touchMode ? 42 : 12;
+    if (state === 'play') { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(bx, by, 40, 30); ctx.fillStyle = '#fff'; ctx.fillRect(bx + 13, by + 8, 5, 14); ctx.fillRect(bx + 22, by + 8, 5, 14); uiButtons.push({x: bx, y: by, w: 40, h: 30, fn: togglePause});
+      const tx = bx + 48; ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(tx, by, 64, 30); ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('ÁRBOL', tx + 32, by + 20); ctx.textAlign = 'left'; uiButtons.push({x: tx, y: by, w: 64, h: 30, fn: toggleTree}); } }
   // upgrades panel
   const showUp = !touchMode || player.points > 0;
   const rowH = touchMode ? Math.min(34, (H - 190)/STATS.length) : 26, bh = touchMode ? rowH - 4 : 21, bw = touchMode ? 150 : 190;
@@ -564,11 +602,11 @@ function draw(){
       const free0 = touchMode ? 160 : 20, free1 = W - (touchMode ? 200 : 20), cxm = (free0 + free1)/2;
       const bw = Math.min(190, (free1-free0)/opts.length - 10), tot = opts.length*(bw+10)-10, x0 = cxm - tot/2, y0 = touchMode ? 52 : 78;
       ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(player.cls === 'base' ? '¡Evoluciona tu tanque!' : '¡Segunda evolución!', cxm, y0 - 8);
+      ctx.fillText('¡Evolución ' + (DEPTH[player.cls]+1) + '/3! ' + (touchMode ? '' : '(T: ver árbol)'), cxm, y0 - 8);
       opts.forEach((c, i) => {
         const x = x0 + i*(bw+10);
         ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x, y0, bw, 44); ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.strokeRect(x, y0, bw, 44);
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui'; ctx.fillText((touchMode ? '' : '[' + 'QWE'[i] + '] ') + CLASSES[c].name, x + bw/2, y0 + 27);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (bw < 140 ? 12 : 14) + 'px system-ui'; ctx.fillText((touchMode ? '' : '[' + 'ZXCV'[i] + '] ') + CLASSES[c].name, x + bw/2, y0 + 27);
         uiButtons.push({x, y: y0, w: bw, h: 44, fn: () => pickClass(i)});
       });
       ctx.textAlign = 'left';
@@ -658,8 +696,62 @@ function drawTank(t){
   ctx.fillStyle = t === player ? '#9fe8ff' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(t.name, t.x, t.y - t.r - 10); ctx.textAlign = 'left';
 }
 
+function drawTankIcon(x, y, rad, cls, body){
+  const c = CLASSES[cls || 'base'], maxLen = Math.max(...c.barrels.map(b => b.len));
+  const k = (rad + 2) / (26 + Math.min(maxLen, 62));
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, rad + 3, 0, 7); ctx.clip(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.fillStyle = '#8a93a8'; ctx.strokeStyle = '#4a5166'; ctx.lineWidth = 4 / Math.max(.5, k*2.2);
+  for (const br of c.barrels){ ctx.save(); ctx.rotate(br.a); ctx.fillRect(0, br.o - br.w/2, 26 + br.len, br.w); ctx.strokeRect(0, br.o - br.w/2, 26 + br.len, br.w); ctx.restore(); }
+  ctx.fillStyle = body || '#19c6ff'; ctx.beginPath(); ctx.arc(0, 0, 26, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+let treeLayout = null;
+function buildTree(){
+  const ys = {}; let leaf = 0;
+  (function lay(c){ const ch = NEXT[c]; if (!ch){ ys[c] = leaf++; return; } ch.forEach(lay); ys[c] = ch.reduce((a, n) => a + ys[n], 0) / ch.length; })('base');
+  treeLayout = {ys, leaves: leaf};
+}
+function drawTree(){
+  if (!treeLayout) buildTree();
+  const {ys, leaves} = treeLayout;
+  uiButtons = [];
+  const pathSet = new Set(); for (let c = player.cls; c; c = PARENT[c]) pathSet.add(c);
+  const avail = new Set(nextOptions(player.cls, player.level) || []);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (H < 460 ? 18 : 26) + 'px system-ui'; ctx.fillText('Árbol de evolución', W/2, H < 460 ? 26 : 38);
+  const top = H < 460 ? 64 : 92, bot = H - (H < 460 ? 14 : 44), left = 50, labelW = H < 460 ? 78 : 110, right = W - 30 - labelW;
+  const colX = d => left + d * (right - left) / 3, rowH = (bot - top) / (leaves - 1), py = c => top + ys[c] * rowH;
+  const rad = Math.max(6, Math.min(19, rowH * .44));
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#7f90d0';
+  ['Base', 'Nivel ' + TIER_LV[0], 'Nivel ' + TIER_LV[1], 'Nivel ' + TIER_LV[2]].forEach((t, d) => ctx.fillText(t, colX(d), top - (H < 460 ? 22 : 30)));
+  const edges = [];
+  (function walk(c){ for (const n of (NEXT[c] || [])){ edges.push([c, n]); walk(n); } })('base');
+  for (const [p, n] of edges){
+    const onPath = pathSet.has(n), isNext = p === player.cls && avail.has(n);
+    ctx.strokeStyle = onPath ? '#ffd84a' : isNext ? '#4fd8ff' : 'rgba(150,170,255,.22)'; ctx.lineWidth = onPath ? 4 : isNext ? 3 : 2;
+    ctx.beginPath(); const x0 = colX(DEPTH[p]), x1 = colX(DEPTH[n]), y0 = py(p), y1 = py(n);
+    ctx.moveTo(x0, y0); ctx.bezierCurveTo((x0+x1)/2, y0, (x0+x1)/2, y1, x1, y1); ctx.stroke();
+  }
+  for (const c of Object.keys(ys)){
+    const x = colX(DEPTH[c]), y = py(c), cur = c === player.cls, on = pathSet.has(c), nx = avail.has(c);
+    ctx.globalAlpha = on || nx || c === 'base' ? 1 : .55;
+    ctx.fillStyle = 'rgba(8,12,30,.9)'; ctx.beginPath(); ctx.arc(x, y, rad + 5, 0, 7); ctx.fill();
+    ctx.strokeStyle = cur ? '#ffd84a' : on ? '#ffd84a' : nx ? '#4fd8ff' : '#4a5a9a'; ctx.lineWidth = cur ? 4 : 2.5; ctx.beginPath(); ctx.arc(x, y, rad + 5, 0, 7); ctx.stroke();
+    drawTankIcon(x, y, rad, c, cur ? '#ffd84a' : on ? '#19c6ff' : '#7d8fc7');
+    ctx.globalAlpha = 1;
+    const leafNode = !NEXT[c];
+    ctx.font = (cur ? 'bold ' : '') + (H < 460 ? 9 : 12) + 'px system-ui'; ctx.fillStyle = cur ? '#ffd84a' : on ? '#fff' : nx ? '#9fe8ff' : '#8a97c9';
+    if (leafNode){ ctx.textAlign = 'left'; ctx.fillText(CLASSES[c].name, x + rad + 12, y + 4); ctx.textAlign = 'center'; }
+    else ctx.fillText(CLASSES[c].name, x, y + rad + (H < 460 ? 15 : 19));
+  }
+  ctx.fillStyle = '#9fb0ff'; ctx.font = '12px system-ui'; ctx.fillText('Tu clase: ' + CLASSES[player.cls].name + ' · Nivel ' + player.level + (touchMode ? '' : '  —  T / Esc para cerrar'), W/2, H - (H < 460 ? 3 : 16));
+  const bx = W - 92, by = 10;
+  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(bx, by, 78, 30); ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.fillText('CERRAR', bx + 39, by + 20);
+  uiButtons.push({x: bx, y: by, w: 78, h: 30, fn: toggleTree});
+  ctx.textAlign = 'left';
+}
 function drawOverlay(){
   if (state === 'play') return;
+  if (state === 'tree'){ ctx.fillStyle = 'rgba(6,9,22,.985)'; ctx.fillRect(0, 0, W, H); drawTree(); return; }
   ctx.fillStyle = state === 'menu' ? 'rgba(6,9,22,.82)' : 'rgba(6,9,22,.6)'; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   const cx = W/2, small = H < 460, ty = small ? 62 : H*.2;
@@ -686,7 +778,7 @@ function drawOverlay(){
   ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 14px system-ui'; ctx.fillText('Mejor puntuación: ' + bestScore, cx, by + 78);
   if (!small){
     ctx.fillStyle = '#7f90d0'; ctx.font = '13px system-ui';
-    const lines = touchMode ? ['Joystick izquierdo: mover · Derecho: apuntar y disparar', 'Toca las mejoras y clases · Recoge potenciadores'] : ['WASD mover · Ratón apuntar · Clic disparar · 1-6 mejoras', 'Q/W/E elegir clase · P pausa · M sonido · N música'];
+    const lines = touchMode ? ['Joystick izquierdo: mover · Derecho: apuntar y disparar', 'Toca las mejoras y clases · Recoge potenciadores'] : ['WASD mover · Ratón apuntar · Clic disparar · 1-6 mejoras', 'Z/X/C/V elegir clase · T árbol · P pausa · M sonido · N música'];
     lines.forEach((l, i) => ctx.fillText(l, cx, by + 106 + i*20));
   }
   ctx.textAlign = 'left';
