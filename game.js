@@ -1,4 +1,5 @@
-// Neon Siege - v16: gráficos (fondo con capas, tanques con volumen, formas biseladas, chispas aditivas, estelas).
+// Neon Siege - v17: IA rival con 4 perfiles (Novato, Estándar, Veterano, Maestro).
+// v16: gráficos (fondo con capas, tanques con volumen, formas biseladas, chispas aditivas, estelas).
 // v15: menú y pausa renovados.
 // v14: HUD estilo videojuego.
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
@@ -140,6 +141,7 @@ function pickClass(i){
 addEventListener('keydown', e => {
   if (state === 'menu'){
     if (e.key === 'Enter'){ startGame(); }
+    else if (e.key === 'Tab'){ e.preventDefault(); setAi(AI_IDS[(AI_IDS.indexOf(aiId) + (e.shiftKey ? AI_IDS.length - 1 : 1)) % AI_IDS.length]); }
     else if (e.key === 'Backspace'){ playerName = playerName.slice(0, -1); }
     else if (e.key === 'ArrowUp'){ setDiff(DIFF_IDS[(DIFF_IDS.indexOf(diffId) + DIFF_IDS.length - 1) % DIFF_IDS.length]); }
     else if (e.key === 'ArrowDown'){ setDiff(DIFF_IDS[(DIFF_IDS.indexOf(diffId) + 1) % DIFF_IDS.length]); }
@@ -524,21 +526,22 @@ function spawnDrone(t, c, x, y, ang){
   drones.push({owner:t, kind:D.kind, x, y, vx:Math.cos(ang)*4, vy:Math.sin(ang)*4, hp:D.hp, maxHp:D.hp, r:D.r, dmg:D.dmg*dd.dmg/10, spd:D.spd, orbit:D.orbit||0, rings:D.rings||1, cd:0, ph:rand(0,PI2b), color:t.color, tgt:null, think:0});
   sfx('drone', t === player ? 1 : .4);
 }
-function useAbility(){
-  if (state !== 'play' || player.dead) return;
-  const ab = abilityOf(player.cls); if (!ab || player.abilCd > 0) return;
-  player.abilCd = ab.cd; sfx('abil'); ring(player.x, player.y, ab.col, 90, 6);
+function useAbility(t = player){
+  if (t === player && (state !== 'play' || player.dead)) return;
+  if (t.dead) return;
+  const ab = abilityOf(t.cls); if (!ab || (t.abilCd || 0) > 0) return;
+  t.abilCd = ab.cd; if (t === player) sfx('abil'); ring(t.x, t.y, ab.col, 90, 6);
   switch(ab.id){
-    case 'dash': { player.vx += Math.cos(player.angle)*15; player.vy += Math.sin(player.angle)*15; player.shield = Math.max(player.shield, 28); addShake(8); break; }
-    case 'focus': player.rapid = Math.max(player.rapid, 220); break;
+    case 'dash': { t.vx += Math.cos(t.angle)*15; t.vy += Math.sin(t.angle)*15; t.shield = Math.max(t.shield || 0, 28); if (t === player) addShake(8); break; }
+    case 'focus': t.rapid = Math.max(t.rapid || 0, 220); break;
     case 'pulse': {
-      ring(player.x, player.y, ab.col, 270, 10); addShake(10); sfx('boom', .6);
-      for (const b of bullets) if (b.owner !== player && Math.hypot(b.x-player.x, b.y-player.y) < 270) b.life = 0;
-      for (const t of allTargets(player)){ const dx = t.x-player.x, dy = t.y-player.y, d = Math.hypot(dx,dy)||1; if (d < 270 + (t.r||0)){ hurt(t, 28, player); t.vx = (t.vx||0) + dx/d*5; t.vy = (t.vy||0) + dy/d*5; } }
+      ring(t.x, t.y, ab.col, 270, 10); if (t === player){ addShake(10); sfx('boom', .6); }
+      for (const b of bullets) if (b.owner !== t && Math.hypot(b.x-t.x, b.y-t.y) < 270) b.life = 0;
+      for (const o of allTargets(t)){ const dx = o.x-t.x, dy = o.y-t.y, dd = Math.hypot(dx,dy)||1; if (dd < 270 + (o.r||0)){ hurt(o, 28, t); o.vx = (o.vx||0) + dx/dd*5; o.vy = (o.vy||0) + dy/dd*5; } }
       break; }
-    case 'bulwark': player.shield = Math.max(player.shield, 200); break;
-    case 'frenzy': player.frenzy = 300; break;
-    case 'barrage': { const p = CLASSES.arsenal.missile; for (let i = 0; i < 8; i++) fireMissile(player, player.x, player.y, i/8*PI2b + player.angle, p, derived(player).dmg*1.2, 8); sfx('missile'); break; }
+    case 'bulwark': t.shield = Math.max(t.shield || 0, 200); break;
+    case 'frenzy': t.frenzy = 300; break;
+    case 'barrage': { const p = CLASSES.arsenal.missile; for (let i = 0; i < 8; i++) fireMissile(t, t.x, t.y, i/8*PI2b + t.angle, p, derived(t).dmg*1.2, 8); if (t === player) sfx('missile'); break; }
   }
 }
 
@@ -571,53 +574,123 @@ function shoot(t){
   }
   t.vx -= Math.cos(t.angle) * 0.6; t.vy -= Math.sin(t.angle) * 0.6;
 }
+// ---------- IA rival (v17): 4 perfiles seleccionables ----------
+const AIS = {
+  novato:   {name:'Novato',   desc:'Reacciona tarde, apunta mal y no esquiva',                    think:44, err:.22,  lead:.25, dodge:0,   abil:0,   smart:0,   flee:.18, engage:470, hunt:0,   pick:0},
+  estandar: {name:'Estándar', desc:'Un rival sólido, como el de siempre: apunta bien y poco más',   think:24, err:.09,  lead:.65, dodge:.08, abil:.15, smart:.15, flee:.35, engage:560, hunt:.1,  pick:.15},
+  veterano: {name:'Veterano', desc:'Esquiva balas, usa habilidades y construye su tanque',         think:14, err:.035, lead:.95, dodge:.7,  abil:.8,  smart:.85, flee:.4,  engage:640, hunt:.4,  pick:.75},
+  maestro:  {name:'Maestro',  desc:'Casi perfecto: predice, esquiva, se cura y te caza',           think:7,  err:.012, lead:1.05,dodge:1,   abil:1,   smart:1,   flee:.45, engage:720, hunt:.8,  pick:1}
+};
+const AI_IDS = Object.keys(AIS);
+let aiId = (() => { try { const a = localStorage.getItem('ns_ai'); return AIS[a] ? a : 'estandar'; } catch(e){ return 'estandar'; } })();
+function setAi(id){ aiId = id; try { localStorage.setItem('ns_ai', id); } catch(e){} }
+const UP_W = {bdmg:7, reload:6, maxHp:5, regen:3, bspd:4, move:3};
+function classScore(c){
+  const k = CLASSES[c]; let dps = k.barrels.length * (k.dm || 1) / (k.rl || 1);
+  if (k.drone) dps = 1.6; if (k.missile) dps *= 1.3; if (k.well) dps = .9; if (k.chain) dps *= 1.2; if (k.pierce) dps *= 1.1;
+  return dps * Math.sqrt(k.hp || 1);
+}
+function botCollect(e, p){
+  if (p.type === 'heal') e.hp = Math.min(e.maxHp, e.hp + e.maxHp*.5);
+  else if (p.type === 'shield') e.shield = 60*6;
+  else if (p.type === 'rapid') e.rapid = 60*9;
+  else if (p.type === 'xp2') e.xpBoost = 60*12;
+  ring(e.x, e.y, PICK[p.type].c, 60, 3);
+}
+function aiAbility(e, A){
+  const ab = abilityOf(e.cls); if (!ab || (e.abilCd || 0) > 0 || Math.random() > A.abil) return;
+  const T = e.target, dist = T ? Math.hypot(T.x - e.x, T.y - e.y) : 1e9, hpf = e.hp / e.maxHp; let go = false;
+  switch (ab.id){
+    case 'dash': go = (hpf < A.flee + .1 && !!e.threat) || (T && dist > 380 && dist < 800 && !e.threat); if (go && hpf < A.flee + .1 && e.threat) e.angle = Math.atan2(e.y - e.threat.y, e.x - e.threat.x); break;
+    case 'focus': case 'frenzy': go = !!T && dist < 560; break;
+    case 'barrage': go = !!T && dist < 600 && T.hp > 0; break;
+    case 'pulse': { let n = 0; for (const o of [player, ...enemies]) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) < 250) n++; for (const b of bullets){ if (b.owner !== e && Math.hypot(b.x - e.x, b.y - e.y) < 250 && ++n > 3) break; } go = n >= 3; break; }
+    case 'bulwark': go = hpf < .6 && (!!e.threat || bullets.some(b => b.owner !== e && Math.hypot(b.x - e.x, b.y - e.y) < 200)); break;
+  }
+  if (go) useAbility(e);
+}
 function aiStep(e){
-  const d = derived(e);
+  const A = AIS[e.ai || aiId], d = derived(e);
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= 0.85;
-  { const o = nextOptions(e.cls, e.level); if (o) e.cls = o[(Math.random()*o.length)|0]; }
-  if (e.points > 0){ const k = Object.keys(e.up)[(Math.random()*6)|0]; if (e.up[k] < 7){ e.up[k]++; e.points--; } }
+  if (e.shield > 0) e.shield--; if (e.rapid > 0) e.rapid--; if (e.xpBoost > 0) e.xpBoost--; if (e.abilCd > 0) e.abilCd--;
+  { const o = nextOptions(e.cls, e.level);
+    if (o){ if (Math.random() < A.smart){ let best = o[0], bs = -1; for (const c of o){ const sc = classScore(c) * (.85 + Math.random()*.3); if (sc > bs){ bs = sc; best = c; } } e.cls = best; } else e.cls = o[(Math.random()*o.length)|0]; } }
+  if (e.points > 0){
+    let k;
+    if (Math.random() < A.smart){ let bv = -99; for (const key in UP_W){ if (e.up[key] >= 7) continue; const v = UP_W[key] - e.up[key]; if (v > bv){ bv = v; k = key; } } }
+    else k = Object.keys(e.up)[(Math.random()*6)|0];
+    if (k && e.up[k] < 7){ e.up[k]++; e.points--; }
+  }
   e.think--;
   if (e.think <= 0){
-    e.think = 24;
+    e.think = A.think + ((Math.random()*4)|0);
     let best = null, bd = 760, threat = null, td = 520;
     const others = [player, ...enemies.filter(o => o !== e)].filter(o => !o.dead);
-    const cands = [...shapes.filter(s => !s.crasher || Math.hypot(s.x-e.x, s.y-e.y) < 380), ...others, ...(e.level >= 12 ? bosses : [])];
+    const cands = [...shapes.filter(s => !s.crasher || Math.hypot(s.x-e.x, s.y-e.y) < 380), ...others, ...(e.level >= (A.smart > .6 ? 10 : 12) ? bosses : [])];
     for (const c of cands){
-      const dist = Math.hypot(c.x-e.x, c.y-e.y);
-      const w = dist * (c.sides ? 1 : c.crasher ? .6 : 0.8) * (c.level > e.level + 4 ? 1.8 : 1);
+      const dist = Math.hypot(c.x-e.x, c.y-e.y), tank = !c.sides;
+      let w = dist * (c.sides ? 1 : c.crasher ? .6 : 0.8 - A.hunt*.3) * (c.level > e.level + (A.smart > .5 ? 2 : 4) ? (A.smart > .5 ? 2.4 : 1.8) : 1);
+      if (tank && !c.boss && A.smart > .5 && c.maxHp && c.hp < c.maxHp*.4) w *= .6;
+      if (c === player && A.hunt > .3) w *= (1 - A.hunt*.25);
       if (w < bd){ bd = w; best = c; }
     }
     for (const c of [...others, ...bosses, ...shapes.filter(s => s.crasher)]){
       const dist = Math.hypot(c.x-e.x, c.y-e.y), danger = c.boss || c.crasher || (c.level || 1) >= e.level;
       if (dist < td && danger){ td = dist; threat = c; }
     }
-    e.target = best; e.threat = threat;
+    e.target = best; e.threat = threat; e.aimBias = rand(-A.err, A.err); e.strafe = A.smart > .5 && Math.random() < .5 ? -1 : 1;
     if (!best) e.wander += rand(-1,1);
+    e.seek = null;
+    if (A.pick > 0){ let bp = null, bdist = (e.hp < e.maxHp*.7 ? 650 : 300) * A.pick;
+      for (const p of pickups){ if (p.life <= 0 || (p.type === 'heal' && e.hp > e.maxHp*.8)) continue; const dd = Math.hypot(p.x - e.x, p.y - e.y); if (dd < bdist){ bdist = dd; bp = p; } }
+      e.seek = bp; }
+    aiAbility(e, A);
   }
   let mx = 0, my = 0;
-  const lowHp = e.hp < e.maxHp * .35;
+  const lowHp = e.hp < e.maxHp * A.flee, seekOk = e.seek && e.seek.life > 0;
   let hazard = null;
-  for (const l of lavas) if (Math.hypot(e.x-l.x, e.y-l.y) < l.r + 60){ hazard = {x:-(l.x-e.x), y:-(l.y-e.y)}; break; }
+  for (const l of lavas) if (Math.hypot(e.x-l.x, e.y-l.y) < l.r + 60 + A.smart*40){ hazard = {x:-(l.x-e.x), y:-(l.y-e.y)}; break; }
   if (!hazard && activeEvent && activeEvent.kind === 'colapso' && Math.hypot(e.x-activeEvent.cx, e.y-activeEvent.cy) > activeEvent.R - 120) hazard = {x: activeEvent.cx-e.x, y: activeEvent.cy-e.y};
   if (hazard){ const hd = Math.hypot(hazard.x, hazard.y) || 1; mx = hazard.x/hd; my = hazard.y/hd; e.angle = Math.atan2(my, mx); }
   else
   if (lowHp && e.threat && !e.threat.dead && e.threat.hp > 0){
     const dx = e.x - e.threat.x, dy = e.y - e.threat.y, dist = Math.hypot(dx, dy) || 1;
     mx = dx/dist; my = dy/dist;
-    e.angle = Math.atan2(-dy, -dx);
+    if (seekOk){ const sx = e.seek.x - e.x, sy = e.seek.y - e.y, sd = Math.hypot(sx, sy) || 1; mx = mx*.4 + sx/sd*.9; my = my*.4 + sy/sd*.9; }
+    e.angle = Math.atan2(-dy, -dx) + (e.aimBias || 0);
     if (dist < 420) shoot(e);
+  } else if (seekOk && (!e.target || e.target.hp <= 0 || Math.hypot(e.target.x-e.x, e.target.y-e.y) > 330 || e.hp < e.maxHp*.6)){
+    const sx = e.seek.x - e.x, sy = e.seek.y - e.y, sd = Math.hypot(sx, sy) || 1; mx = sx/sd; my = sy/sd; e.angle = Math.atan2(my, mx);
+    if (e.target && e.target.hp > 0 && Math.hypot(e.target.x-e.x, e.target.y-e.y) < A.engage){ e.angle = Math.atan2(e.target.y-e.y, e.target.x-e.x) + (e.aimBias || 0); shoot(e); }
   } else if (e.target && (e.target.hp > 0)){
     const T = e.target, dx0 = T.x - e.x, dy0 = T.y - e.y, dist = Math.hypot(dx0, dy0) || 1;
-    const sp = d.spd * CLASSES[e.cls || 'base'].sp, tt = Math.min(40, dist / sp) * .7;
+    const sp = d.spd * CLASSES[e.cls || 'base'].sp, tt = Math.min(40, dist / sp) * A.lead;
     const lx = T.x + (T.vx || 0) * tt, ly = T.y + (T.vy || 0) * tt;
-    e.angle = Math.atan2(ly - e.y, lx - e.x);
+    e.angle = Math.atan2(ly - e.y, lx - e.x) + (e.aimBias || 0);
+    const st = e.strafe || 1;
     if (dist > 260){ mx = dx0/dist; my = dy0/dist; } else if (dist < 160){ mx = -dx0/dist; my = -dy0/dist; }
-    else { mx = -dy0/dist*0.6; my = dx0/dist*0.6; }
-    if (dist < 560) shoot(e);
+    else { mx = -dy0/dist*0.6*st; my = dx0/dist*0.6*st; }
+    if (dist < A.engage) shoot(e);
   } else { mx = Math.cos(e.wander)*.5; my = Math.sin(e.wander)*.5; e.angle = e.wander; }
+  // esquivar balas
+  if (A.dodge > 0){
+    if (((e.dgT = (e.dgT || 0) + 1) & 1) === 0){
+      let gx = 0, gy = 0;
+      for (const b of bullets){
+        if (b.owner === e || b.noHit || b.life <= 0 || b.kind === 'well') continue;
+        const dx = e.x - b.x, dy = e.y - b.y; if (dx*dx + dy*dy > 90000) continue;
+        const sp = Math.hypot(b.vx, b.vy) || 1, along = (dx*b.vx + dy*b.vy) / sp; if (along < 0 || along > 300) continue;
+        const cross = (b.vx*dy - b.vy*dx) / sp; if (Math.abs(cross) > e.r + b.r + 22) continue;
+        const sgn = cross >= 0 ? 1 : -1, urg = 1 - along/300; gx += -b.vy/sp*sgn*urg; gy += b.vx/sp*sgn*urg;
+      }
+      e.dg = (gx || gy) && Math.random() < .55 + A.dodge*.45 ? {x: gx, y: gy} : null;
+    }
+    if (e.dg){ const gl = Math.hypot(e.dg.x, e.dg.y) || 1; mx += e.dg.x/gl*1.8*A.dodge; my += e.dg.y/gl*1.8*A.dodge; }
+  }
+  { const ml = Math.hypot(mx, my); if (ml > 1.7){ mx = mx/ml*1.7; my = my/ml*1.7; } }
   if (e.slow > 0) e.slow--; if (e.frenzy > 0) e.frenzy--;
-  e.aim.active = !!(e.target && e.target.hp > 0 && Math.hypot(e.target.x-e.x, e.target.y-e.y) < 560); if (e.target){ e.aim.x = e.target.x; e.aim.y = e.target.y; }
+  e.aim.active = !!(e.target && e.target.hp > 0 && Math.hypot(e.target.x-e.x, e.target.y-e.y) < A.engage); if (e.target){ e.aim.x = e.target.x; e.aim.y = e.target.y; }
   const slowM = e.slow > 0 ? .45 : 1;
   const accM = (1 - MAP.friction) / .08;
   e.vx += mx*d.acc*0.8*slowM*accM; e.vy += my*d.acc*0.8*slowM*accM; e.vx *= MAP.friction; e.vy *= MAP.friction;
@@ -936,6 +1009,7 @@ function update(){
       if (dd < player.r + 18){ collectPickup(p); p.life = 0; }
     }
   }
+  for (const p of pickups){ if (p.life <= 0) continue; for (const e of enemies){ if (AIS[e.ai || aiId].pick > 0 && !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < e.r + 18){ botCollect(e, p); p.life = 0; break; } } }
   for (let i = pickups.length-1; i >= 0; i--) if (pickups[i].life <= 0) pickups.splice(i,1);
   if (!bosses.length && --bossTimer <= 0) spawnBoss();
   for (const B of bosses) bossStep(B);
@@ -1621,7 +1695,7 @@ function drawOverlay(){
     ctx.save(); ctx.shadowColor = '#19c6ff'; ctx.shadowBlur = 18; label('PAUSA', cx, py + (small ? 40 : 56), 'bold ' + (small ? 30 : 38) + 'px system-ui', '#fff', 'center', 0); ctx.restore();
     let y = py + (small ? 52 : 76);
     if (!small){
-      label(CLASSES[player.cls].name + ' · ' + MAP.name + ' · ' + DIFFS[diffId].name, cx, y + 10, '12px system-ui', '#9fb0ff', 'center', 0);
+      label(CLASSES[player.cls].name + ' · ' + MAP.name + ' · ' + DIFFS[diffId].name + ' · IA ' + AIS[aiId].name, cx, y + 10, '12px system-ui', '#9fb0ff', 'center', 0);
       const secs = Math.floor(player.time/60), tm = Math.floor(secs/60) + ':' + String(secs%60).padStart(2, '0');
       [['NIVEL', player.level], ['PUNTOS', player.score], ['BAJAS', player.kills], ['TIEMPO', tm]].forEach((q, i) => { const qx = px + pw*(i + .5)/4; label(q[0], qx, y + 44, 'bold 10px system-ui', '#7f90d0', 'center', 0); label(q[1], qx, y + 68, 'bold 18px system-ui', '#fff', 'center', 0); });
       y += 92;
@@ -1642,8 +1716,8 @@ function drawOverlay(){
   const g = ctx.createLinearGradient(cx - tw/2, 0, cx + tw/2, 0); g.addColorStop(0, '#19c6ff'); g.addColorStop(1, '#b58bff'); ctx.fillStyle = g; ctx.fillText('NEON SIEGE', cx, ty); ctx.restore();
   if (W > tw + 220){ const er = small ? 22 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'plaga', '#ff5f6d'); ctx.restore(); }
   label('Destruye formas · Evoluciona tu tanque · Derrota a los jefes', cx, ty + (small ? 22 : 34), (small ? 13 : 16) + 'px system-ui', '#9fb0ff', 'center', 0);
-  const ny = ty + (small ? 40 : 70), nw = Math.min(300, W - 60), my2 = ny + (small ? 74 : 92), dy0 = my2 + (small ? 56 : 66), by = dy0 + (small ? 38 : 60);
-  if (!small){ const pw = Math.min(460, W - 24); panel(cx - pw/2, ny - 18, pw, by + 92 - (ny - 18), 18); }
+  const ny = ty + (small ? 40 : 70), nw = Math.min(300, W - 60), my2 = ny + (small ? 74 : 92), dy0 = my2 + (small ? 52 : 66), dy1 = dy0 + (small ? 34 : 64), by = dy1 + (small ? 36 : 64);
+  if (!small){ const pw = Math.min(480, W - 24); panel(cx - pw/2, ny - 18, pw, by + 92 - (ny - 18), 18); }
   // nombre
   { const act = !touchMode || true; rr(cx - nw/2, ny, nw, 44, 12); ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fill(); ctx.save(); ctx.shadowColor = '#19c6ff'; ctx.shadowBlur = 10; ctx.strokeStyle = hov(cx - nw/2, ny, nw, 44) ? '#6fdcff' : '#4f78d0'; ctx.lineWidth = 2; rr(cx - nw/2, ny, nw, 44, 12); ctx.stroke(); ctx.restore();
     label(playerName + (Math.floor(performance.now()/500)%2 ? '|' : ' '), cx, ny + 29, 'bold 20px system-ui', '#fff', 'center', 0);
@@ -1663,14 +1737,22 @@ function drawOverlay(){
     DIFF_IDS.forEach((id, i) => { const xx = x0 + 4 + i*dw, on = id === diffId, h0 = hov(xx, dy0, dw, 30);
       if (on){ ctx.save(); ctx.shadowColor = dcol[id]; ctx.shadowBlur = 12; rr(xx, dy0 + 3, dw, 24, 12); ctx.fillStyle = dcol[id]; ctx.fill(); ctx.restore(); }
       label(DIFFS[id].name, xx + dw/2, dy0 + 20, 'bold 13px system-ui', on ? '#04121c' : h0 ? '#fff' : '#8da0e0', 'center', 0); uiButtons.push({x: xx, y: dy0, w: dw, h: 30, fn: () => setDiff(id)}); });
-    if (!small) label(DIFFS[diffId].desc, cx, dy0 + 48, '11px system-ui', '#7f90d0', 'center', 0); }
+    if (!small) label('Dificultad: ' + DIFFS[diffId].desc, cx, dy0 + 48, '11px system-ui', '#7f90d0', 'center', 0); }
+  // IA rival (control segmentado)
+  { const aw = small ? 64 : 96, totalW = aw*4 + 8, x0 = cx - totalW/2, acol = {novato: '#9fb0ff', estandar: '#19c6ff', veterano: '#ffd84a', maestro: '#ff5f9e'};
+    rr(x0, dy1, totalW, 30, 15); ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fill();
+    if (!small) label('IA', x0 - 10, dy1 + 20, 'bold 11px system-ui', '#7f90d0', 'right', 0);
+    AI_IDS.forEach((id, i) => { const xx = x0 + 4 + i*aw, on = id === aiId, h0 = hov(xx, dy1, aw, 30);
+      if (on){ ctx.save(); ctx.shadowColor = acol[id]; ctx.shadowBlur = 12; rr(xx, dy1 + 3, aw, 24, 12); ctx.fillStyle = acol[id]; ctx.fill(); ctx.restore(); }
+      label(AIS[id].name, xx + aw/2, dy1 + 20, 'bold ' + (small ? 11 : 13) + 'px system-ui', on ? '#04121c' : h0 ? '#fff' : '#8da0e0', 'center', 0); uiButtons.push({x: xx, y: dy1, w: aw, h: 30, fn: () => setAi(id)}); });
+    if (!small) label('IA: ' + AIS[aiId].desc, cx, dy1 + 48, '11px system-ui', '#7f90d0', 'center', 0); }
   btn(cx - 120, by, 240, 54, 'JUGAR', startGame, {font: 22, r: 16, pulse: true});
   label('★ Mejor puntuación: ' + bestScore, cx, by + 78, 'bold 14px system-ui', '#ffd84a', 'center', 0);
-  if (!small){
-    const items = touchMode ? [['◐', 'joystick izq.: mover'], ['◑', 'der.: apuntar y disparar'], ['☝', 'toca mejoras y clases']] : [['WASD', 'mover'], ['Ratón', 'apuntar'], ['Clic', 'disparar'], ['1-6', 'mejoras'], ['Z-G', 'clase'], ['E', 'habilidad'], ['T', 'árbol'], ['P', 'pausa'], ['M', 'sonido'], ['N', 'música'], ['F', 'rendimiento']];
+  if (!small && by + 150 < H){
+    const items = touchMode ? [['◐', 'joystick izq.: mover'], ['◑', 'der.: apuntar y disparar'], ['☝', 'toca mejoras y clases']] : [['Tab', 'IA'], ['WASD', 'mover'], ['Ratón', 'apuntar'], ['Clic', 'disparar'], ['1-6', 'mejoras'], ['Z-G', 'clase'], ['E', 'habilidad'], ['T', 'árbol'], ['P', 'pausa'], ['M', 'sonido'], ['N', 'música'], ['F', 'rendimiento']];
     keycaps(items, cx, by + 122, Math.min(W - 24, 640));
   }
-  label('v15', W - 12, H - 10, '11px system-ui', 'rgba(160,180,255,.45)', 'right', 0);
+  label('v17', W - 12, H - 10, '11px system-ui', 'rgba(160,180,255,.45)', 'right', 0);
 }
 // Paso fijo de 60 actualizaciones/s: la velocidad del juego ya no depende de los Hz del monitor.
 const STEP = 1000/60;
