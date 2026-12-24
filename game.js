@@ -1,4 +1,5 @@
-// Neon Siege - v14: HUD estilo videojuego.
+// Neon Siege - v15: menú y pausa renovados.
+// v14: HUD estilo videojuego.
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 const cv = document.getElementById('c');
@@ -149,7 +150,7 @@ addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 't'){ toggleTree(); return; }
   if (state === 'tree'){ if (e.key === 'Escape' || e.key === 'Enter') toggleTree(); return; }
   if (e.key === 'Escape' || e.key.toLowerCase() === 'p'){ togglePause(); return; }
-  if (state !== 'play') { if (e.key === 'Enter') togglePause(); return; }
+  if (state !== 'play'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') togglePause(); else if (state === 'paused' && k === 'q') goMenu(); else if (k === 'm'){ muted = !muted; saveAudioPrefs(); } else if (k === 'n'){ musicOn = !musicOn; saveAudioPrefs(); } return; }
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key);
   if (n >= 1 && n <= 6) doUpgrade(n-1);
@@ -395,7 +396,7 @@ function derived(t){
   return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1) * (isE ? D.eHp : 1), dmg: (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6), acc: (0.45 + u.move*0.05) * (cc.mv || 1), regen: 0.02 + u.regen*0.03};
 }
 function gainXp(t, n){
-  if (t === player) n *= DIFFS[diffId].xp;
+  if (t === player) n = Math.max(1, Math.round(n * DIFFS[diffId].xp));
   if (t.xpBoost > 0) n *= 2;
   t.xp += n; t.score += n;
   while (t.xp >= xpNeed(t.level)){ t.xp -= xpNeed(t.level); t.level++; t.points++; t.r = 26 + Math.min(14, t.level*0.4); if (t === player){ sfx('level'); ring(t.x, t.y, '#ffd84a', 120, 6); floatText(t.x, t.y - 50, '¡NIVEL ' + t.level + '!', '#ffd84a', 22); } }
@@ -1499,60 +1500,114 @@ function drawTree(){
     else ctx.fillText(CLASSES[c].name, x, y + rad + (H < 460 ? 15 : 19));
   }
   ctx.fillStyle = 'rgba(6,9,22,.985)'; ctx.fillRect(0, 0, W, top - 28); ctx.fillRect(0, bot + 8, W, H);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (H < 460 ? 18 : 26) + 'px system-ui'; ctx.fillText('Árbol de evolución', W/2, H < 460 ? 26 : 38);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (H < 460 ? 18 : 26) + 'px system-ui'; ctx.save(); ctx.shadowColor = '#b58bff'; ctx.shadowBlur = 16; ctx.fillText('Árbol de evolución', W/2, H < 460 ? 26 : 38); ctx.restore();
   ctx.font = '11px system-ui'; ctx.fillStyle = '#7f90d0'; ['Base', 'Nivel ' + TIER_LV[0], 'Nivel ' + TIER_LV[1], 'Nivel ' + TIER_LV[2]].forEach((t, d) => ctx.fillText(t, colX(d), top - (H < 460 ? 12 : 16)));
   ctx.fillStyle = '#9fb0ff'; ctx.font = '12px system-ui'; ctx.fillText('Tu clase: ' + CLASSES[player.cls].name + ' · Nivel ' + player.level + (touchMode ? '  ·  arrastra para desplazar' : '  —  rueda: desplazar · T / Esc: cerrar'), W/2, H - (H < 460 ? 3 : 16));
   const bx = W - 92, by = 10;
-  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(bx, by, 78, 30); ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.fillText('CERRAR', bx + 39, by + 20);
+  panel(bx, by, 78, 30, 9, hov(bx, by, 78, 30) ? 'rgba(170,190,255,.8)' : null); label('CERRAR', bx + 39, by + 20, 'bold 13px system-ui', '#fff', 'center', 0);
   uiButtons.push({x: bx, y: by, w: 78, h: 30, fn: toggleTree});
   ctx.textAlign = 'left';
+}
+// ---------- Menú / pausa (v15) ----------
+const bgShapes = Array.from({length: 36}, (_, i) => ({x: Math.random(), y: Math.random(), s: 12 + Math.random()*34, sides: [3, 4, 5, 6][i % 4], rot: Math.random()*6.28, vr: (Math.random() - .5)*.012, vx: (Math.random() - .5)*.00025, vy: -.00008 - Math.random()*.00022, col: ['#ffd84a', '#ff5f6d', '#6f8cff', '#b58bff'][i % 4]}));
+let _bgT = 0;
+function drawMenuBg(){
+  const now = performance.now(), dt = Math.min(50, now - (_bgT || now)); _bgT = now;
+  ctx.fillStyle = MAP.bg; ctx.fillRect(0, 0, W, H);
+  { const g = ctx.createRadialGradient(W/2, H*.35, 0, W/2, H*.35, Math.max(W, H)*.7); g.addColorStop(0, 'rgba(60,90,220,.28)'); g.addColorStop(1, 'rgba(60,90,220,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  ctx.strokeStyle = MAP.grid; ctx.lineWidth = 1; const off = (now*.012) % 60;
+  ctx.beginPath(); for (let x = -off; x < W; x += 60){ ctx.moveTo(x, 0); ctx.lineTo(x, H); } for (let y = -off; y < H; y += 60){ ctx.moveTo(0, y); ctx.lineTo(W, y); } ctx.stroke();
+  for (const s of bgShapes){
+    s.x += s.vx*dt; s.y += s.vy*dt; s.rot += s.vr*dt*.06; if (s.y < -.1) { s.y = 1.1; s.x = Math.random(); } if (s.x < -.1) s.x = 1.1; if (s.x > 1.1) s.x = -.1;
+    ctx.save(); ctx.translate(s.x*W, s.y*H); ctx.rotate(s.rot); ctx.globalAlpha = .22; ctx.fillStyle = s.col; ctx.strokeStyle = s.col; ctx.lineWidth = 2; ctx.beginPath();
+    for (let k = 0; k < s.sides; k++){ const a = k/s.sides*6.2832 - 1.5708; ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a)*s.s, Math.sin(a)*s.s); } ctx.closePath(); ctx.fill(); ctx.globalAlpha = .5; ctx.stroke(); ctx.restore();
+  }
+  const vg = ctx.createRadialGradient(W/2, H/2, Math.min(W, H)*.4, W/2, H/2, Math.max(W, H)*.8); vg.addColorStop(0, 'rgba(0,0,12,0)'); vg.addColorStop(1, 'rgba(0,0,12,.65)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+}
+const hov = (x, y, w, h) => !touchMode && mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h;
+function btn(x, y, w, h, text, fn, o = {}){
+  const col = o.col || '#19c6ff', h0 = hov(x, y, w, h), r = o.r || 14, pr = o.primary !== false;
+  ctx.save(); if (pr){ ctx.shadowColor = col; ctx.shadowBlur = h0 ? 26 : 14 + (o.pulse ? 6*Math.sin(performance.now()/300) : 0); }
+  rr(x, y, w, h, r); ctx.fillStyle = pr ? col : (h0 ? 'rgba(130,160,255,.22)' : 'rgba(255,255,255,.07)'); ctx.fill(); ctx.restore();
+  if (pr){ ctx.save(); rr(x, y, w, h, r); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,' + (h0 ? .32 : .2) + ')'; ctx.fillRect(x, y, w, h*.42); ctx.restore(); }
+  else { rr(x, y, w, h, r); ctx.lineWidth = 1.5; ctx.strokeStyle = h0 ? 'rgba(170,190,255,.7)' : 'rgba(130,160,255,.35)'; ctx.stroke(); }
+  label(text, x + w/2, y + h/2 + (o.font || 18)*.35, 'bold ' + (o.font || 18) + 'px system-ui', pr ? '#04121c' : '#dfe6ff', 'center', 0);
+  uiButtons.push({x, y, w, h, fn});
+}
+function keycaps(items, cx, y, maxW){
+  ctx.font = 'bold 11px system-ui'; const parts = items.map(([k, t]) => { const kw = ctx.measureText(k).width + 14; ctx.font = '12px system-ui'; const tw = ctx.measureText(t).width; ctx.font = 'bold 11px system-ui'; return {k, t, kw, tw, w: kw + 6 + tw + 16}; });
+  const rowsArr = [[]]; let cur = 0; for (const p of parts){ if (cur + p.w > maxW && rowsArr[rowsArr.length - 1].length){ rowsArr.push([]); cur = 0; } rowsArr[rowsArr.length - 1].push(p); cur += p.w; }
+  rowsArr.forEach((row, ri) => { let x = cx - row.reduce((a, p) => a + p.w, 0)/2 + 8; const yy = y + ri*26;
+    for (const p of row){ rr(x, yy - 13, p.kw, 20, 5); ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fill(); ctx.strokeStyle = 'rgba(160,180,255,.45)'; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 3, yy + 5, p.kw - 6, 2);
+      label(p.k, x + p.kw/2, yy + 2, 'bold 11px system-ui', '#fff', 'center', 0); label(p.t, x + p.kw + 6, yy + 2, '12px system-ui', '#9fb0ff', 'left', 0); x += p.w; } });
+  return rowsArr.length;
+}
+function goMenu(){
+  if (player.score > bestScore){ bestScore = player.score; try { localStorage.setItem('ns_best', bestScore); } catch(e){} }
+  respawn(); bullets.length = 0; bosses.length = 0; drones.length = 0; activeEvent = null; bossTimer = 60*40; bossWarn = 0; state = 'menu';
 }
 function drawOverlay(){
   if (state === 'play') return;
   if (state === 'tree'){ ctx.fillStyle = 'rgba(6,9,22,.985)'; ctx.fillRect(0, 0, W, H); drawTree(); return; }
-  ctx.fillStyle = state === 'menu' ? 'rgba(6,9,22,.82)' : 'rgba(6,9,22,.6)'; ctx.fillRect(0, 0, W, H);
-  ctx.textAlign = 'center';
   const cx = W/2, small = H < 460, ty = small ? 62 : H*.2;
   if (state === 'paused'){
     uiButtons = [];
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 48px system-ui'; ctx.fillText('PAUSA', cx, H/2 - 20);
-    ctx.fillStyle = '#19c6ff'; ctx.fillRect(cx - 110, H/2 + 6, 220, 50); ctx.fillStyle = '#04121c'; ctx.font = 'bold 20px system-ui'; ctx.fillText('CONTINUAR', cx, H/2 + 38);
-    uiButtons.push({x: cx - 110, y: H/2 + 6, w: 220, h: 50, fn: togglePause});
-    ctx.fillStyle = '#9fb0ff'; ctx.font = '14px system-ui'; ctx.fillText('P / Esc para continuar', cx, H/2 + 82); ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(4,6,18,.7)'; ctx.fillRect(0, 0, W, H);
+    const pw = Math.min(380, W - 24), ph = small ? 236 : 372, px = cx - pw/2, py = Math.max(8, H/2 - ph/2);
+    panel(px, py, pw, ph, 18, 'rgba(130,160,255,.4)');
+    ctx.save(); ctx.shadowColor = '#19c6ff'; ctx.shadowBlur = 18; label('PAUSA', cx, py + (small ? 40 : 56), 'bold ' + (small ? 30 : 38) + 'px system-ui', '#fff', 'center', 0); ctx.restore();
+    let y = py + (small ? 52 : 76);
+    if (!small){
+      label(CLASSES[player.cls].name + ' · ' + MAP.name + ' · ' + DIFFS[diffId].name, cx, y + 10, '12px system-ui', '#9fb0ff', 'center', 0);
+      const secs = Math.floor(player.time/60), tm = Math.floor(secs/60) + ':' + String(secs%60).padStart(2, '0');
+      [['NIVEL', player.level], ['PUNTOS', player.score], ['BAJAS', player.kills], ['TIEMPO', tm]].forEach((q, i) => { const qx = px + pw*(i + .5)/4; label(q[0], qx, y + 44, 'bold 10px system-ui', '#7f90d0', 'center', 0); label(q[1], qx, y + 68, 'bold 18px system-ui', '#fff', 'center', 0); });
+      y += 92;
+    }
+    btn(cx - 120, y, 240, 48, 'CONTINUAR', togglePause, {pulse: true}); y += 60;
+    btn(cx - 120, y, 240, 40, 'MENÚ PRINCIPAL', goMenu, {primary: false, font: 15}); y += 52;
+    btn(cx - 120, y, 116, 34, 'Sonido: ' + (muted ? 'no' : 'sí'), () => { muted = !muted; saveAudioPrefs(); }, {primary: false, font: 13, r: 10});
+    btn(cx + 4, y, 116, 34, 'Música: ' + (musicOn ? 'sí' : 'no'), () => { musicOn = !musicOn; saveAudioPrefs(); }, {primary: false, font: 13, r: 10});
+    label(touchMode ? '' : 'P / Esc continuar · Q menú · M sonido · N música', cx, py + ph - 14, '11px system-ui', '#7f90d0', 'center', 0);
     return;
   }
+  // ----- menú principal -----
   uiButtons = [];
-  const g = ctx.createLinearGradient(0, ty - 50, 0, ty + 10); g.addColorStop(0, '#19c6ff'); g.addColorStop(1, '#b58bff');
-  ctx.fillStyle = g; ctx.font = 'bold ' + (small ? 44 : Math.min(72, W/9)) + 'px system-ui'; ctx.fillText('NEON SIEGE', cx, ty);
-  ctx.fillStyle = '#9fb0ff'; ctx.font = (small ? 13 : 16) + 'px system-ui'; ctx.fillText('Destruye formas · Evoluciona tu tanque · Derrota al Coloso', cx, ty + (small ? 22 : 34));
-  const ny = ty + (small ? 40 : 70), nw = Math.min(300, W - 60);
-  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(cx - nw/2, ny, nw, 44); ctx.strokeStyle = '#4a5a9a'; ctx.lineWidth = 2; ctx.strokeRect(cx - nw/2, ny, nw, 44);
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui'; ctx.fillText(playerName + (Math.floor(performance.now()/500)%2 ? '|' : ''), cx, ny + 29);
-  ctx.fillStyle = '#6b7bb8'; ctx.font = '11px system-ui'; ctx.fillText(touchMode ? 'toca para cambiar tu nombre' : 'escribe tu nombre', cx, ny + 58);
-  uiButtons.push({x: cx - nw/2, y: ny, w: nw, h: 44, fn: () => { const v = prompt('Tu nombre (máx. 12)', playerName); if (v !== null) playerName = v.slice(0, 12); }});
-  const my2 = ny + (small ? 74 : 92);
-  ctx.fillStyle = '#ffd84a'; ctx.font = 'bold ' + (small ? 15 : 18) + 'px system-ui'; ctx.fillText(MAP.name, cx, my2 + 6);
-  ctx.fillStyle = '#7f90d0'; ctx.font = (small ? 11 : 12) + 'px system-ui'; ctx.fillText(MAP.desc, cx, my2 + 24);
+  drawMenuBg();
+  const tsize = small ? 44 : Math.min(72, W/9);
+  ctx.font = 'bold ' + tsize + 'px system-ui'; const tw = ctx.measureText('NEON SIEGE').width;
+  ctx.save(); ctx.textAlign = 'center'; ctx.shadowColor = 'rgba(25,198,255,' + (.55 + .2*Math.sin(performance.now()/700)) + ')'; ctx.shadowBlur = 34;
+  const g = ctx.createLinearGradient(cx - tw/2, 0, cx + tw/2, 0); g.addColorStop(0, '#19c6ff'); g.addColorStop(1, '#b58bff'); ctx.fillStyle = g; ctx.fillText('NEON SIEGE', cx, ty); ctx.restore();
+  if (W > tw + 220){ const er = small ? 22 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'plaga', '#ff5f6d'); ctx.restore(); }
+  label('Destruye formas · Evoluciona tu tanque · Derrota a los jefes', cx, ty + (small ? 22 : 34), (small ? 13 : 16) + 'px system-ui', '#9fb0ff', 'center', 0);
+  const ny = ty + (small ? 40 : 70), nw = Math.min(300, W - 60), my2 = ny + (small ? 74 : 92), dy0 = my2 + (small ? 56 : 66), by = dy0 + (small ? 38 : 60);
+  if (!small){ const pw = Math.min(460, W - 24); panel(cx - pw/2, ny - 18, pw, by + 92 - (ny - 18), 18); }
+  // nombre
+  { const act = !touchMode || true; rr(cx - nw/2, ny, nw, 44, 12); ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fill(); ctx.save(); ctx.shadowColor = '#19c6ff'; ctx.shadowBlur = 10; ctx.strokeStyle = hov(cx - nw/2, ny, nw, 44) ? '#6fdcff' : '#4f78d0'; ctx.lineWidth = 2; rr(cx - nw/2, ny, nw, 44, 12); ctx.stroke(); ctx.restore();
+    label(playerName + (Math.floor(performance.now()/500)%2 ? '|' : ' '), cx, ny + 29, 'bold 20px system-ui', '#fff', 'center', 0);
+    label(touchMode ? 'toca para cambiar tu nombre' : 'escribe tu nombre', cx, ny + 58, '11px system-ui', '#6b7bb8', 'center', 0);
+    uiButtons.push({x: cx - nw/2, y: ny, w: nw, h: 44, fn: () => { const v = prompt('Tu nombre (máx. 12)', playerName); if (v !== null) playerName = v.slice(0, 12); }}); }
+  // mapa
   { const nI = MAP_IDS.indexOf(mapId), prev = () => buildMap(MAP_IDS[(nI + MAP_IDS.length - 1) % MAP_IDS.length]), next = () => buildMap(MAP_IDS[(nI + 1) % MAP_IDS.length]);
-    ctx.fillStyle = '#19c6ff'; ctx.font = 'bold 26px system-ui'; ctx.fillText('◀', cx - 170, my2 + 8); ctx.fillText('▶', cx + 170, my2 + 8);
-    uiButtons.push({x: cx - 200, y: my2 - 18, w: 56, h: 40, fn: prev}, {x: cx + 144, y: my2 - 18, w: 56, h: 40, fn: next});
-    MAP_IDS.forEach((id, i) => { ctx.fillStyle = id === mapId ? '#ffd84a' : '#3b4676'; ctx.beginPath(); ctx.arc(cx + (i - (MAP_IDS.length-1)/2)*16, my2 + 38, 4, 0, 7); ctx.fill(); }); }
-  const dy0 = my2 + (small ? 56 : 66), dw = small ? 84 : 96, dcol = {facil:'#7dff9a', normal:'#19c6ff', dificil:'#ff6b6b'};
-  DIFF_IDS.forEach((id, i) => { const x0 = cx - dw*1.5 - 6 + i*(dw + 6), on = id === diffId;
-    ctx.fillStyle = on ? dcol[id] : 'rgba(255,255,255,.07)'; ctx.fillRect(x0, dy0, dw, 28);
-    ctx.fillStyle = on ? '#04121c' : '#8da0e0'; ctx.font = 'bold 13px system-ui'; ctx.fillText(DIFFS[id].name, x0 + dw/2, dy0 + 19);
-    uiButtons.push({x: x0, y: dy0, w: dw, h: 28, fn: () => setDiff(id)}); });
-  if (!small){ ctx.fillStyle = '#7f90d0'; ctx.font = '11px system-ui'; ctx.fillText(DIFFS[diffId].desc, cx, dy0 + 44); }
-  const by = dy0 + (small ? 38 : 60);
-  ctx.save(); ctx.shadowColor = '#19c6ff'; ctx.shadowBlur = 18; rr(cx - 120, by, 240, 54, 16); ctx.fillStyle = '#19c6ff'; ctx.fill(); ctx.restore(); ctx.fillStyle = '#04121c'; ctx.font = 'bold 22px system-ui'; ctx.fillText('JUGAR', cx, by + 35);
-  uiButtons.push({x: cx - 120, y: by, w: 240, h: 54, fn: startGame});
-  ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 14px system-ui'; ctx.fillText('Mejor puntuación: ' + bestScore, cx, by + 78);
+    ctx.font = 'bold ' + (small ? 15 : 18) + 'px system-ui'; const nmW = ctx.measureText(MAP.name).width;
+    rr(cx - nmW/2 - 30, my2 - 8, 16, 16, 5); ctx.fillStyle = MAP.bg; ctx.fill(); ctx.strokeStyle = MAP.border; ctx.lineWidth = 2.5; ctx.stroke();
+    label(MAP.name, cx + 4, my2 + 6, 'bold ' + (small ? 15 : 18) + 'px system-ui', '#ffd84a', 'center', 0);
+    label(MAP.desc, cx, my2 + 24, (small ? 11 : 12) + 'px system-ui', '#7f90d0', 'center', 0);
+    [[cx - 178, '◀', prev], [cx + 178, '▶', next]].forEach(([ax, t, fn]) => { const on = hov(ax - 22, my2 - 20, 44, 44); ctx.beginPath(); ctx.arc(ax, my2 + 2, 19, 0, 7); ctx.fillStyle = on ? 'rgba(25,198,255,.3)' : 'rgba(255,255,255,.07)'; ctx.fill(); ctx.strokeStyle = on ? '#6fdcff' : 'rgba(130,160,255,.4)'; ctx.lineWidth = 1.5; ctx.stroke(); label(t, ax, my2 + 9, 'bold 17px system-ui', '#19c6ff', 'center', 0); uiButtons.push({x: ax - 22, y: my2 - 20, w: 44, h: 44, fn}); });
+    MAP_IDS.forEach((id, i) => { const dx = cx + (i - (MAP_IDS.length - 1)/2)*18; ctx.fillStyle = id === mapId ? '#ffd84a' : '#3b4676'; ctx.beginPath(); ctx.arc(dx, my2 + 38, id === mapId ? 4.5 : 3.5, 0, 7); ctx.fill(); }); }
+  // dificultad (control segmentado)
+  { const dw = small ? 84 : 96, totalW = dw*3 + 8, x0 = cx - totalW/2, dcol = {facil: '#7dff9a', normal: '#19c6ff', dificil: '#ff6b6b'};
+    rr(x0, dy0, totalW, 30, 15); ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fill();
+    DIFF_IDS.forEach((id, i) => { const xx = x0 + 4 + i*dw, on = id === diffId, h0 = hov(xx, dy0, dw, 30);
+      if (on){ ctx.save(); ctx.shadowColor = dcol[id]; ctx.shadowBlur = 12; rr(xx, dy0 + 3, dw, 24, 12); ctx.fillStyle = dcol[id]; ctx.fill(); ctx.restore(); }
+      label(DIFFS[id].name, xx + dw/2, dy0 + 20, 'bold 13px system-ui', on ? '#04121c' : h0 ? '#fff' : '#8da0e0', 'center', 0); uiButtons.push({x: xx, y: dy0, w: dw, h: 30, fn: () => setDiff(id)}); });
+    if (!small) label(DIFFS[diffId].desc, cx, dy0 + 48, '11px system-ui', '#7f90d0', 'center', 0); }
+  btn(cx - 120, by, 240, 54, 'JUGAR', startGame, {font: 22, r: 16, pulse: true});
+  label('★ Mejor puntuación: ' + bestScore, cx, by + 78, 'bold 14px system-ui', '#ffd84a', 'center', 0);
   if (!small){
-    ctx.fillStyle = '#7f90d0'; ctx.font = '13px system-ui';
-    const lines = touchMode ? ['Joystick izquierdo: mover · Derecho: apuntar y disparar', 'Toca las mejoras y clases · Recoge potenciadores'] : ['WASD mover · Ratón apuntar · Clic disparar · 1-6 mejoras', 'Z/X/C/V/B/G clase · E habilidad · T árbol · P pausa · M sonido · N música · F rendimiento'];
-    lines.forEach((l, i) => ctx.fillText(l, cx, by + 106 + i*20));
+    const items = touchMode ? [['◐', 'joystick izq.: mover'], ['◑', 'der.: apuntar y disparar'], ['☝', 'toca mejoras y clases']] : [['WASD', 'mover'], ['Ratón', 'apuntar'], ['Clic', 'disparar'], ['1-6', 'mejoras'], ['Z-G', 'clase'], ['E', 'habilidad'], ['T', 'árbol'], ['P', 'pausa'], ['M', 'sonido'], ['N', 'música'], ['F', 'rendimiento']];
+    keycaps(items, cx, by + 122, Math.min(W - 24, 640));
   }
-  ctx.textAlign = 'left';
+  label('v15', W - 12, H - 10, '11px system-ui', 'rgba(160,180,255,.45)', 'right', 0);
 }
 // Paso fijo de 60 actualizaciones/s: la velocidad del juego ya no depende de los Hz del monitor.
 const STEP = 1000/60;
