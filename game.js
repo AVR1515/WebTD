@@ -1,4 +1,4 @@
-// Neon Siege - v5: sonido y efectos
+// Neon Siege - v6: controles móviles
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
@@ -7,18 +7,30 @@ addEventListener('resize', resize); resize();
 
 const WORLD = 3000;
 const keys = {};
+function doUpgrade(i){
+  if (player.dead || player.points <= 0) return;
+  const k = STATS[i].k;
+  if (player.up[k] < 7){ player.up[k]++; player.points--; sfx('upgrade'); }
+}
+function pendingClasses(){
+  if (player.dead) return null;
+  if (player.level >= CLS_LEVEL && player.cls === 'base') return ['duo','sniper','burst'];
+  if (player.level >= CLS2_LEVEL && TIER2[player.cls]) return TIER2[player.cls];
+  return null;
+}
+function pickClass(i){
+  const opts = pendingClasses();
+  if (!opts || !opts[i]) return;
+  const tier2 = player.cls !== 'base';
+  player.cls = opts[i]; sfx('evolve'); ring(player.x, player.y, tier2 ? '#b58bff' : '#19c6ff', tier2 ? 180 : 140, tier2 ? 8 : 6);
+  keys['w'] = keys['e'] = keys['q'] = false;
+}
 addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key);
-  if (n >= 1 && n <= 6 && player.points > 0 && !player.dead){ const k = STATS[n-1].k; if (player.up[k] < 7){ player.up[k]++; player.points--; sfx('upgrade'); } }
-  if (!player.dead && player.level >= CLS_LEVEL && player.cls === 'base'){
-    const m = {q:'duo', w:'sniper', e:'burst'}[e.key.toLowerCase()];
-    if (m){ player.cls = m; sfx('evolve'); ring(player.x, player.y, '#19c6ff', 140, 6); keys['w'] = keys['e'] = keys['q'] = false; }
-  }
-  else if (!player.dead && player.level >= CLS2_LEVEL && TIER2[player.cls]){
-    const i = {q:0, w:1}[e.key.toLowerCase()];
-    if (i !== undefined){ player.cls = TIER2[player.cls][i]; sfx('evolve'); ring(player.x, player.y, '#b58bff', 180, 8); keys['w'] = keys['q'] = false; }
-  }
+  if (n >= 1 && n <= 6) doUpgrade(n-1);
+  const ci = {q:0, w:1, e:2}[e.key.toLowerCase()];
+  if (ci !== undefined) pickClass(ci);
   if (e.key.toLowerCase() === 'm') muted = !muted;
   if (e.key.toLowerCase() === 'n') musicOn = !musicOn;
   if (e.key === 'Enter' && player.dead) respawn();
@@ -28,6 +40,37 @@ const mouse = {x: 0, y: 0, down: false};
 addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 addEventListener('mousedown', () => mouse.down = true);
 addEventListener('mouseup', () => mouse.down = false);
+
+// ---------- Controles táctiles ----------
+let touchMode = false;
+const moveStick = {id: null, ox: 0, oy: 0, x: 0, y: 0};
+const aimStick  = {id: null, ox: 0, oy: 0, x: 0, y: 0};
+let uiButtons = [];
+const STICK_R = 60;
+function hitButton(x, y){ for (let i = uiButtons.length-1; i >= 0; i--){ const b = uiButtons[i]; if (x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h) return b; } return null; }
+function stickVec(st){ const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); const m = Math.min(1, d / STICK_R); return {x: d ? dx/d*m : 0, y: d ? dy/d*m : 0, m}; }
+cv.addEventListener('touchstart', e => {
+  e.preventDefault(); touchMode = true; initAudio();
+  for (const t of e.changedTouches){
+    const b = hitButton(t.clientX, t.clientY);
+    if (b){ b.fn(); continue; }
+    if (player.dead) continue;
+    const st = t.clientX < W/2 ? moveStick : aimStick;
+    if (st.id === null){ st.id = t.identifier; st.ox = st.x = t.clientX; st.oy = st.y = t.clientY; }
+  }
+}, {passive: false});
+cv.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) for (const st of [moveStick, aimStick]) if (st.id === t.identifier){
+    st.x = t.clientX; st.y = t.clientY;
+    const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy);
+    if (d > STICK_R * 1.8){ st.ox = st.x - dx/d*STICK_R*1.8; st.oy = st.y - dy/d*STICK_R*1.8; } // el joystick sigue al dedo
+  }
+}, {passive: false});
+function endTouch(e){ e.preventDefault(); for (const t of e.changedTouches) for (const st of [moveStick, aimStick]) if (st.id === t.identifier) st.id = null; }
+cv.addEventListener('touchend', endTouch, {passive: false});
+cv.addEventListener('touchcancel', endTouch, {passive: false});
+addEventListener('contextmenu', e => e.preventDefault());
 
 function respawn(){ Object.assign(player, {cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}}); }
 // ---------- Audio (WebAudio sintetizado) ----------
@@ -284,18 +327,21 @@ function update(){
   for (const B of bosses) bossStep(B);
   if (bossWarn > 0) bossWarn--;
   if (player.dead){ for (const p of particles){ p.x += p.vx; p.y += p.vy; p.life -= 0.03; } for (const e of enemies) aiStep(e); stepBullets(); return; }
-  const ax = (keys['d']||keys['arrowright']?1:0) - (keys['a']||keys['arrowleft']?1:0);
-  const ay = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
-  const len = Math.hypot(ax, ay) || 1;
-  const _a = derived(player).acc; player.vx += ax/len * _a; player.vy += ay/len * _a;
+  let ax = (keys['d']||keys['arrowright']?1:0) - (keys['a']||keys['arrowleft']?1:0);
+  let ay = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
+  let len = Math.hypot(ax, ay) || 1, power = 1;
+  if (moveStick.id !== null){ const v = stickVec(moveStick); if (v.m > .12){ ax = v.x; ay = v.y; len = Math.hypot(ax, ay) || 1; power = v.m; } }
+  const _a = derived(player).acc; player.vx += ax/len * _a * power; player.vy += ay/len * _a * power;
   player.vx *= 0.92; player.vy *= 0.92;
   player.x = Math.max(player.r, Math.min(WORLD-player.r, player.x + player.vx));
   player.y = Math.max(player.r, Math.min(WORLD-player.r, player.y + player.vy));
   const cx = W/2, cy = H/2;
-  player.angle = Math.atan2(mouse.y - cy, mouse.x - cx);
+  let touchFire = false;
+  if (aimStick.id !== null){ const v = stickVec(aimStick); if (v.m > .15){ player.angle = Math.atan2(v.y, v.x); touchFire = true; } }
+  else if (!touchMode || mouse.down) player.angle = Math.atan2(mouse.y - cy, mouse.x - cx);
   const pd = derived(player);
   player.maxHp = pd.maxHp; player.hp = Math.min(player.maxHp, player.hp + pd.regen);
-  if ((mouse.down || keys[' '])) shoot(player);
+  if (mouse.down || keys[' '] || touchFire) shoot(player);
   player.cd--; player.recoil *= 0.85;
   for (const e of enemies) aiStep(e);
   stepBullets();
@@ -385,35 +431,41 @@ function draw(){
     ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
   }
   // HUD
+  uiButtons = [];
   const need = xpNeed(player.level);
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(W/2-170, H-44, 340, 20);
   ctx.fillStyle = '#ffd84a'; ctx.fillRect(W/2-170, H-44, 340 * player.xp/need, 20);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center';
-  ctx.fillText('Nivel ' + player.level + ' · Puntos: ' + player.score, W/2, H-29);
-  ctx.textAlign = 'left'; ctx.font = 'bold 28px system-ui'; ctx.fillText('NEON SIEGE', 20, 40);
-  ctx.font = '13px system-ui'; ctx.fillStyle = '#9fb0ff'; ctx.fillText('WASD mover · ratón apuntar · clic disparar · 1-6 mejoras · M sonido · N música', 20, 62);
+  ctx.fillText('Nivel ' + player.level + (touchMode && player.cls !== 'base' ? ' · ' + CLASSES[player.cls].name : '') + ' · Puntos: ' + player.score, W/2, H-29);
+  ctx.textAlign = 'left'; ctx.font = touchMode ? 'bold 18px system-ui' : 'bold 28px system-ui'; ctx.fillText('NEON SIEGE', touchMode ? 14 : 20, touchMode ? 26 : 40);
+  if (!touchMode){ ctx.font = '13px system-ui'; ctx.fillStyle = '#9fb0ff'; ctx.fillText('WASD mover · ratón apuntar · clic disparar · 1-6 mejoras · M sonido · N música', 20, 62); }
   // upgrades panel
-  const px = 16, py = H - 20 - STATS.length*26;
-  STATS.forEach((st, i) => {
-    const y = py + i*26, lvl = player.up[st.k];
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px, y, 190, 21);
-    ctx.fillStyle = st.color; ctx.fillRect(px, y, 190 * lvl/7, 21);
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui'; ctx.fillText(st.name + (player.points>0 && lvl<7 ? '  [' + (i+1) + ']' : ''), px+8, y+15);
+  const showUp = !touchMode || player.points > 0;
+  const rowH = touchMode ? Math.min(34, (H - 190)/STATS.length) : 26, bh = touchMode ? rowH - 4 : 21, bw = touchMode ? 150 : 190;
+  const px = 12, py = touchMode ? 108 : H - 20 - STATS.length*rowH;
+  if (showUp) STATS.forEach((st, i) => {
+    const y = py + i*rowH, lvl = player.up[st.k];
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(px, y, bw, bh);
+    ctx.fillStyle = st.color; ctx.globalAlpha = player.points > 0 && lvl < 7 ? 1 : .55; ctx.fillRect(px, y, bw * lvl/7, bh); ctx.globalAlpha = 1;
+    if (player.points > 0 && lvl < 7){ ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.strokeRect(px, y, bw, bh); }
+    uiButtons.push({x: px, y, w: bw, h: bh, fn: () => doUpgrade(i)});
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui'; ctx.fillText(st.name + (player.points>0 && lvl<7 && !touchMode ? '  [' + (i+1) + ']' : ''), px+8, y+bh/2+4);
   });
-  if (player.points > 0){ ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 14px system-ui'; ctx.fillText('+' + player.points + ' puntos de mejora', px, py - 10); }
-  if (!player.dead && player.level >= CLS_LEVEL && player.cls === 'base'){
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-250, 80, 500, 64);
-    ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡Evoluciona tu tanque!', W/2, 102);
-    ctx.fillStyle = '#fff'; ctx.font = '14px system-ui';
-    ctx.fillText('[Q] Dúo     [W] Francotirador     [E] Ráfaga', W/2, 128); ctx.textAlign = 'left';
-  }
-  if (!player.dead && player.level >= CLS2_LEVEL && TIER2[player.cls]){
-    const o = TIER2[player.cls];
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-250, 80, 500, 64);
-    ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡Segunda evolución!', W/2, 102);
-    ctx.fillStyle = '#fff'; ctx.font = '14px system-ui';
-    ctx.fillText('[Q] ' + CLASSES[o[0]].name + '          [W] ' + CLASSES[o[1]].name, W/2, 128); ctx.textAlign = 'left';
-  }
+  if (player.points > 0){ ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 14px system-ui'; ctx.fillText((touchMode ? '+' + player.points + ' mejoras' : '+' + player.points + ' puntos de mejora'), px, py - 10); }
+  { const opts = pendingClasses();
+    if (opts){
+      const free0 = touchMode ? 160 : 20, free1 = W - (touchMode ? 200 : 20), cxm = (free0 + free1)/2;
+      const bw = Math.min(190, (free1-free0)/opts.length - 10), tot = opts.length*(bw+10)-10, x0 = cxm - tot/2, y0 = touchMode ? 52 : 78;
+      ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText(player.cls === 'base' ? '¡Evoluciona tu tanque!' : '¡Segunda evolución!', cxm, y0 - 8);
+      opts.forEach((c, i) => {
+        const x = x0 + i*(bw+10);
+        ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x, y0, bw, 44); ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.strokeRect(x, y0, bw, 44);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui'; ctx.fillText((touchMode ? '' : '[' + 'QWE'[i] + '] ') + CLASSES[c].name, x + bw/2, y0 + 27);
+        uiButtons.push({x, y: y0, w: bw, h: 44, fn: () => pickClass(i)});
+      });
+      ctx.textAlign = 'left';
+    } }
   if (bosses[0]){
     const B = bosses[0];
     ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-220, 12, 440, 24);
@@ -423,25 +475,49 @@ function draw(){
     if (dd > Math.min(W,H)/2){ ctx.save(); ctx.translate(W/2 + Math.cos(a)*(Math.min(W,H)/2-30), H/2 + Math.sin(a)*(Math.min(W,H)/2-30)); ctx.rotate(a); ctx.fillStyle = '#ff3b6b'; ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-10,-10); ctx.lineTo(-10,10); ctx.fill(); ctx.restore(); }
   }
   if (bossWarn > 0 && Math.floor(bossWarn/20)%2 === 0){ ctx.fillStyle = '#ff3b6b'; ctx.font = 'bold 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡UN JEFE HA APARECIDO!', W/2, 180); ctx.textAlign = 'left'; }
-  ctx.fillStyle = muted ? '#ff8fa3' : '#7dff9a'; ctx.font = '12px system-ui'; ctx.fillText(muted ? '🔇 Silenciado (M)' : '🔊 Sonido activo (M)', 20, 100);
-  if (player.cls !== 'base'){ ctx.fillStyle = '#9fb0ff'; ctx.font = 'bold 13px system-ui'; ctx.fillText('Clase: ' + CLASSES[player.cls].name, 20, 82); }
+  ctx.fillStyle = muted ? '#ff8fa3' : '#7dff9a'; ctx.font = '12px system-ui'; const soundY = touchMode ? 44 : 100;
+  ctx.fillText(muted ? 'Silenciado' + (touchMode ? ' (toca)' : ' (M)') : 'Sonido activo' + (touchMode ? '' : ' (M)'), touchMode ? 14 : 20, soundY);
+  uiButtons.push({x: 8, y: soundY - 16, w: 130, h: 26, fn: () => { muted = !muted; }});
+  if (player.cls !== 'base' && !touchMode){ ctx.fillStyle = '#9fb0ff'; ctx.font = 'bold 13px system-ui'; ctx.fillText('Clase: ' + CLASSES[player.cls].name, 20, 82); }
   // leaderboard
-  const lb = [player, ...enemies].sort((a,b)=>b.score-a.score).slice(0,6);
+  const lb = [player, ...enemies].sort((a,b)=>b.score-a.score).slice(0, touchMode ? 4 : 6);
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(W-196, 14, 180, 28 + lb.length*20);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Ranking', W-106, 33); ctx.textAlign = 'left';
   lb.forEach((t,i)=>{ ctx.fillStyle = t.color; ctx.font = '12px system-ui'; ctx.fillText((t===player?'Tú':t.name), W-186, 54+i*20); ctx.textAlign='right'; ctx.fillStyle='#fff'; ctx.fillText(t.score, W-24, 54+i*20); ctx.textAlign='left'; });
   // minimap
-  const m = 130, mx = W - m - 16, my = H - m - 16;
+  const m = touchMode ? 0 : 130, mx = W - m - 16, my = H - m - 16;
+  if (m) {
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(mx, my, m, m);
   for (const B of bosses){ ctx.fillStyle = '#ff3b6b'; ctx.fillRect(mx + B.x/WORLD*m - 5, my + B.y/WORLD*m - 5, 10, 10); }
   for (const e of enemies){ ctx.fillStyle = e.color; ctx.fillRect(mx + e.x/WORLD*m - 2, my + e.y/WORLD*m - 2, 4, 4); }
   ctx.fillStyle = '#19c6ff'; ctx.fillRect(mx + player.x/WORLD*m - 3, my + player.y/WORLD*m - 3, 6, 6);
+  }
   if (player.dead){
     ctx.fillStyle = 'rgba(5,8,20,.72)'; ctx.fillRect(0,0,W,H);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 54px system-ui'; ctx.fillText('Has sido destruido', W/2, H/2 - 20);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold ' + Math.min(54, W/12) + 'px system-ui'; ctx.fillText('Has sido destruido', W/2, H/2 - 20);
     ctx.font = '22px system-ui'; ctx.fillStyle = '#ffd84a'; ctx.fillText('Puntuación: ' + player.deadScore + ' · Nivel ' + player.level, W/2, H/2 + 20);
-    ctx.fillStyle = '#9fb0ff'; ctx.font = '16px system-ui'; ctx.fillText('Pulsa ENTER para reaparecer', W/2, H/2 + 56); ctx.textAlign = 'left';
+    ctx.textAlign = 'left';
+    const bx = W/2 - 110, by = H/2 + 40;
+    ctx.fillStyle = '#19c6ff'; ctx.fillRect(bx, by, 220, 52);
+    ctx.fillStyle = '#04121c'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center'; ctx.fillText(touchMode ? 'REAPARECER' : 'REAPARECER (ENTER)', W/2, by + 33); ctx.textAlign = 'left';
+    uiButtons = [{x: bx, y: by, w: 220, h: 52, fn: respawn}];
   }
+}
+
+function drawSticks(){
+  if (!touchMode) return;
+  const dr = (st, col, hint) => {
+    if (st.id === null){
+      if (st === moveStick && player.points > 0) return;
+      ctx.globalAlpha = .18; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(hint.x, hint.y, STICK_R, 0, 7); ctx.stroke();
+      ctx.fillStyle = col; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(hint.t, hint.x, hint.y + 4); ctx.textAlign = 'left'; ctx.globalAlpha = 1; return;
+    }
+    const v = stickVec(st);
+    ctx.globalAlpha = .35; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(st.ox, st.oy, STICK_R, 0, 7); ctx.fill();
+    ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(st.ox + v.x*STICK_R, st.oy + v.y*STICK_R, 26, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  };
+  dr(moveStick, '#ffffff', {x: STICK_R + 40, y: H - STICK_R - 40, t: 'MOVER'});
+  dr(aimStick, '#ff8f6b', {x: W - STICK_R - 40, y: H - STICK_R - 40, t: 'DISPARAR'});
 }
 
 function drawBoss(B){
@@ -473,5 +549,5 @@ function drawTank(t){
   if (t !== player){ ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(t.name, t.x, t.y - t.r - 10); ctx.textAlign = 'left'; }
 }
 
-function loop(){ update(); draw(); requestAnimationFrame(loop); }
+function loop(){ update(); draw(); drawSticks(); requestAnimationFrame(loop); }
 loop();
