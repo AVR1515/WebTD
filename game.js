@@ -1,4 +1,4 @@
-// Neon Siege - v3: clases evolucionables
+// Neon Siege - v4: clases nivel 2 y jefes
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
@@ -14,6 +14,10 @@ addEventListener('keydown', e => {
   if (!player.dead && player.level >= CLS_LEVEL && player.cls === 'base'){
     const m = {q:'duo', w:'sniper', e:'burst'}[e.key.toLowerCase()];
     if (m){ player.cls = m; keys['w'] = keys['e'] = keys['q'] = false; }
+  }
+  else if (!player.dead && player.level >= CLS2_LEVEL && TIER2[player.cls]){
+    const i = {q:0, w:1}[e.key.toLowerCase()];
+    if (i !== undefined){ player.cls = TIER2[player.cls][i]; keys['w'] = keys['q'] = false; }
   }
   if (e.key === 'Enter' && player.dead) respawn();
 });
@@ -41,10 +45,22 @@ const CLASSES = {
   base:   {name:'Básico', key:null, rl:1,  dm:1,   sp:1,   barrels:[{o:0,len:34,w:22,a:0,d:0}]},
   duo:    {name:'Dúo', key:'Q', rl:.8, dm:.75, sp:1,   barrels:[{o:-11,len:34,w:16,a:0,d:0},{o:11,len:34,w:16,a:0,d:7}]},
   sniper: {name:'Francotirador', key:'W', rl:2.1, dm:2.4, sp:1.7, barrels:[{o:0,len:52,w:18,a:0,d:0}]},
-  burst:  {name:'Ráfaga', key:'E', rl:1.9, dm:.55, sp:.9, barrels:[{o:0,len:30,w:26,a:-.3,d:0},{o:0,len:34,w:26,a:0,d:0},{o:0,len:30,w:26,a:.3,d:0}]},
+  burst:  {name:'Ráfaga', key:'E', rl:1.9, dm:.55, sp:.9, barrels:[{o:0,len:30,w:26,a:-.3,d:0,sp:1},{o:0,len:34,w:26,a:0,d:0},{o:0,len:30,w:26,a:.3,d:0,sp:1}]},
 };
-player.cls = 'base';
-const CLS_LEVEL = 4;
+const PI2 = Math.PI*2;
+const B = (o,len,w,a=0,d=0,sp=0) => ({o,len,w,a,d,sp});
+Object.assign(CLASSES, {
+  quad:    {name:'Cuádruple', rl:1.0, dm:.7, sp:1, barrels:[B(0,34,18),B(0,34,18,Math.PI/2),B(0,34,18,Math.PI),B(0,34,18,-Math.PI/2)]},
+  heavy:   {name:'Gemelos Pesados', rl:1.3, dm:1.5, sp:1.1, barrels:[B(-14,40,22),B(14,40,22,0,6)]},
+  rail:    {name:'Railgun', rl:3.2, dm:4.2, sp:2.1, pierce:3, barrels:[B(0,64,16)]},
+  assassin:{name:'Asesino', rl:1.5, dm:2.2, sp:2.2, barrels:[B(0,74,13)]},
+  storm:   {name:'Tormenta', rl:1.8, dm:.5, sp:.95, barrels:[-.6,-.3,0,.3,.6].map(a=>B(0,30,22,a,0,1))},
+  mortar:  {name:'Mortero', rl:3.0, dm:4, sp:.55, big:1, barrels:[B(0,28,38)]},
+});
+const TIER2 = {duo:['quad','heavy'], sniper:['rail','assassin'], burst:['storm','mortar']};
+const CLS_LEVEL = 4, CLS2_LEVEL = 9;
+const bosses = [];
+let bossTimer = 60*40, bossWarn = 0;
 const xpNeed = l => 40 + l * 35;
 function derived(t){
   const u = t.up;
@@ -95,8 +111,8 @@ function shoot(t){
     const ang = t.angle + br.a;
     const fx = Math.cos(ang), fy = Math.sin(ang), px = -fy, py = fx;
     const bx = t.x + fx * (t.r + br.len) + px * br.o, by = t.y + fy * (t.r + br.len) + py * br.o;
-    const sp = d.spd * c.sp * (1 + (br.a ? rand(-.08,.08) : 0));
-    bullets.push({x: bx, y: by, vx: fx*sp + t.vx*.5, vy: fy*sp + t.vy*.5, life: c.sp > 1.5 ? 70 : 80, r: c.dm > 2 ? 11 : 9, dmg: d.dmg * c.dm, owner: t, col: t.color});
+    const sp = d.spd * c.sp * (1 + (br.sp ? rand(-.08,.08) : 0));
+    bullets.push({x: bx, y: by, vx: fx*sp + t.vx*.5, vy: fy*sp + t.vy*.5, life: c.big ? 110 : c.sp > 1.5 ? 70 : 80, r: c.big ? 18 : c.dm > 2 ? 11 : 9, dmg: d.dmg * c.dm, owner: t, col: t.color, pierce: c.pierce || 0});
   }
   t.vx -= Math.cos(t.angle) * 0.6; t.vy -= Math.sin(t.angle) * 0.6;
 }
@@ -104,13 +120,14 @@ function aiStep(e){
   const d = derived(e);
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= 0.85;
+  if (e.level >= CLS2_LEVEL && TIER2[e.cls]){ const o = TIER2[e.cls]; e.cls = o[(Math.random()*2)|0]; }
   if (e.level >= CLS_LEVEL && e.cls === 'base'){ const ks = ['duo','sniper','burst']; e.cls = ks[(Math.random()*3)|0]; }
   if (e.points > 0){ const k = Object.keys(e.up)[(Math.random()*6)|0]; if (e.up[k] < 7){ e.up[k]++; e.points--; } }
   e.think--;
   if (e.think <= 0){
     e.think = 30;
     let best = null, bd = 700;
-    const cands = [...shapes, player, ...enemies.filter(o => o !== e)];
+    const cands = [...shapes, player, ...bosses, ...enemies.filter(o => o !== e)];
     for (const c of cands){
       if (c.dead) continue;
       const dist = Math.hypot(c.x-e.x, c.y-e.y);
@@ -132,6 +149,7 @@ function aiStep(e){
   e.x = Math.max(e.r, Math.min(WORLD-e.r, e.x+e.vx)); e.y = Math.max(e.r, Math.min(WORLD-e.r, e.y+e.vy));
 }
 function killTank(t, killer){
+  if (t.boss){ killBoss(t, killer); return; }
   boom(t.x, t.y, t.color, 30);
   if (killer) gainXp(killer, 30 + t.level * 20);
   if (t === player){ player.dead = true; player.deadScore = player.score; return; }
@@ -141,17 +159,47 @@ function stepBullets(){
   for (const b of bullets){ b.x += b.vx; b.y += b.vy; b.life--; }
   for (const b of bullets){
     if (b.life <= 0) continue;
-    for (const t of [player, ...enemies]){
-      if (t === b.owner || t.dead) continue;
+    for (const t of [player, ...enemies, ...bosses]){
+      if (t === b.owner || t.dead || (b.owner && b.owner.boss && t.boss)) continue;
+      if (b.hits && b.hits.has(t)) continue;
       if (Math.hypot(b.x-t.x, b.y-t.y) < t.r + b.r){
-        t.hp -= b.dmg; b.life = 0; t.hit = 5;
+        t.hp -= b.dmg; t.hit = 5;
+        if (b.pierce > 0){ b.pierce--; (b.hits = b.hits || new Set()).add(t); } else b.life = 0;
         if (t.hp <= 0) killTank(t, b.owner);
-        break;
+        if (b.life <= 0) break;
       }
     }
   }
 }
+function spawnBoss(){
+  const a = rand(0, PI2);
+  bosses.push({boss:true, name:'COLOSO', x: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.cos(a)*900)), y: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.sin(a)*900)),
+    vx:0, vy:0, r:95, hp:2600, maxHp:2600, rot:0, t:0, color:'#ff3b6b', level:30, score:0, angle:0});
+  bossWarn = 240;
+}
+function bossStep(B){
+  B.t++; B.rot += 0.008;
+  let tgt = null, bd = 1e9;
+  for (const t of [player, ...enemies]){ if (t.dead) continue; const d = Math.hypot(t.x-B.x, t.y-B.y); if (d < bd){ bd = d; tgt = t; } }
+  if (!tgt) return;
+  const dx = tgt.x-B.x, dy = tgt.y-B.y, d = Math.hypot(dx,dy) || 1;
+  if (d > 380){ B.vx += dx/d*0.06; B.vy += dy/d*0.06; }
+  B.vx *= .96; B.vy *= .96;
+  B.x = Math.max(B.r, Math.min(WORLD-B.r, B.x+B.vx)); B.y = Math.max(B.r, Math.min(WORLD-B.r, B.y+B.vy));
+  const fire = (ang, sp, dmg) => bullets.push({x:B.x+Math.cos(ang)*B.r, y:B.y+Math.sin(ang)*B.r, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, life:170, r:12, dmg, owner:B, col:'#ff3b6b', pierce:0});
+  const enraged = B.hp < B.maxHp*0.5;
+  if (B.t % (enraged ? 28 : 42) === 0){ const n = 10; for (let i=0;i<n;i++) fire(B.rot*6 + i/n*PI2, 4.2, 9); }
+  if (B.t % 150 === 0){ const base = Math.atan2(dy,dx); for (let i=-2;i<=2;i++) fire(base + i*0.16, 7.5, 14); }
+}
+function killBoss(B, killer){
+  boom(B.x, B.y, '#ff3b6b', 80); boom(B.x, B.y, '#ffd84a', 50);
+  if (killer && killer.xp !== undefined) gainXp(killer, 1800);
+  bosses.splice(bosses.indexOf(B), 1); bossTimer = 60*45;
+}
 function update(){
+  if (!bosses.length && --bossTimer <= 0) spawnBoss();
+  for (const B of bosses) bossStep(B);
+  if (bossWarn > 0) bossWarn--;
   if (player.dead){ for (const p of particles){ p.x += p.vx; p.y += p.vy; p.life -= 0.03; } for (const e of enemies) aiStep(e); stepBullets(); return; }
   const ax = (keys['d']||keys['arrowright']?1:0) - (keys['a']||keys['arrowleft']?1:0);
   const ay = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
@@ -173,8 +221,9 @@ function update(){
     if (s.x < 30 || s.x > WORLD-30) s.vx *= -1;
     if (s.y < 30 || s.y > WORLD-30) s.vy *= -1;
     for (const b of bullets){
-      if (b.life > 0 && Math.hypot(b.x - s.x, b.y - s.y) < s.r + b.r){
-        s.hp -= b.dmg; b.life = 0; s.hit = 6; s.last = b.owner;
+      if (b.life > 0 && !(b.owner && b.owner.boss) && !(b.hits && b.hits.has(s)) && Math.hypot(b.x - s.x, b.y - s.y) < s.r + b.r){
+        s.hp -= b.dmg; s.hit = 6; s.last = b.owner;
+        if (b.pierce > 0){ b.pierce--; (b.hits = b.hits || new Set()).add(s); } else b.life = 0;
         s.vx += b.vx * 0.04; s.vy += b.vy * 0.04;
       }
     }
@@ -234,6 +283,7 @@ function draw(){
     ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  for (const B of bosses) drawBoss(B);
   for (const e of enemies) drawTank(e);
   if (!player.dead) drawTank(player);
   ctx.restore();
@@ -261,6 +311,22 @@ function draw(){
     ctx.fillStyle = '#fff'; ctx.font = '14px system-ui';
     ctx.fillText('[Q] Dúo     [W] Francotirador     [E] Ráfaga', W/2, 128); ctx.textAlign = 'left';
   }
+  if (!player.dead && player.level >= CLS2_LEVEL && TIER2[player.cls]){
+    const o = TIER2[player.cls];
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-250, 80, 500, 64);
+    ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡Segunda evolución!', W/2, 102);
+    ctx.fillStyle = '#fff'; ctx.font = '14px system-ui';
+    ctx.fillText('[Q] ' + CLASSES[o[0]].name + '          [W] ' + CLASSES[o[1]].name, W/2, 128); ctx.textAlign = 'left';
+  }
+  if (bosses[0]){
+    const B = bosses[0];
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-220, 12, 440, 24);
+    ctx.fillStyle = '#ff3b6b'; ctx.fillRect(W/2-220, 12, 440*Math.max(0,B.hp)/B.maxHp, 24);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('JEFE · ' + B.name, W/2, 29); ctx.textAlign = 'left';
+    const a = Math.atan2(B.y-player.y, B.x-player.x), dd = Math.hypot(B.x-player.x, B.y-player.y);
+    if (dd > Math.min(W,H)/2){ ctx.save(); ctx.translate(W/2 + Math.cos(a)*(Math.min(W,H)/2-30), H/2 + Math.sin(a)*(Math.min(W,H)/2-30)); ctx.rotate(a); ctx.fillStyle = '#ff3b6b'; ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-10,-10); ctx.lineTo(-10,10); ctx.fill(); ctx.restore(); }
+  }
+  if (bossWarn > 0 && Math.floor(bossWarn/20)%2 === 0){ ctx.fillStyle = '#ff3b6b'; ctx.font = 'bold 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡UN JEFE HA APARECIDO!', W/2, 180); ctx.textAlign = 'left'; }
   if (player.cls !== 'base'){ ctx.fillStyle = '#9fb0ff'; ctx.font = 'bold 13px system-ui'; ctx.fillText('Clase: ' + CLASSES[player.cls].name, 20, 82); }
   // leaderboard
   const lb = [player, ...enemies].sort((a,b)=>b.score-a.score).slice(0,6);
@@ -270,6 +336,7 @@ function draw(){
   // minimap
   const m = 130, mx = W - m - 16, my = H - m - 16;
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(mx, my, m, m);
+  for (const B of bosses){ ctx.fillStyle = '#ff3b6b'; ctx.fillRect(mx + B.x/WORLD*m - 5, my + B.y/WORLD*m - 5, 10, 10); }
   for (const e of enemies){ ctx.fillStyle = e.color; ctx.fillRect(mx + e.x/WORLD*m - 2, my + e.y/WORLD*m - 2, 4, 4); }
   ctx.fillStyle = '#19c6ff'; ctx.fillRect(mx + player.x/WORLD*m - 3, my + player.y/WORLD*m - 3, 6, 6);
   if (player.dead){
@@ -280,6 +347,17 @@ function draw(){
   }
 }
 
+function drawBoss(B){
+  ctx.save(); ctx.translate(B.x, B.y);
+  ctx.rotate(B.rot);
+  ctx.fillStyle = B.hit ? '#fff' : '#ff3b6b'; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 8;
+  poly(0, 0, B.r, 6, 0); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = B.hit ? '#fff' : '#a3123a'; poly(0, 0, B.r*.6, 6, Math.PI/6); ctx.fill(); ctx.stroke();
+  ctx.rotate(-B.rot*2.5);
+  for (let i=0;i<6;i++){ ctx.rotate(PI2/6); ctx.fillStyle = '#8a93a8'; ctx.fillRect(B.r*.7, -9, 26, 18); ctx.strokeRect(B.r*.7, -9, 26, 18); }
+  ctx.restore();
+  if (B.hit) B.hit--;
+}
 function drawTank(t){
   ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.angle);
   ctx.fillStyle = '#8a93a8'; ctx.strokeStyle = '#4a5166'; ctx.lineWidth = 4;
