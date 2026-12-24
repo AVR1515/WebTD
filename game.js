@@ -1,4 +1,5 @@
-// Neon Siege - v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
+// Neon Siege - v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
+// v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
@@ -24,6 +25,14 @@ const MAPS = {
   hielo:      {name:'Cuenca Gélida', desc:'Todo resbala: la inercia manda', bg:'#0f1d2e', grid:'rgba(170,225,255,.10)', border:'#bfe9ff', friction:.972},
 };
 const MAP_IDS = Object.keys(MAPS);
+const DIFFS = {
+  facil:   {name:'Fácil',   desc:'Rivales más débiles y menos numerosos · ganas XP más rápido', eDmg:.7,  eHp:.85, bots:5, lv:-1, boss:.7,  bossDmg:.75, xp:1.3,  crash:.6},
+  normal:  {name:'Normal',  desc:'La experiencia equilibrada',                                   eDmg:1,   eHp:1,   bots:7, lv:0,  boss:1,   bossDmg:1,   xp:1,    crash:1},
+  dificil: {name:'Difícil', desc:'Rivales más fuertes y numerosos · jefes más duros',            eDmg:1.4, eHp:1.25, bots:9, lv:1,  boss:1.4, bossDmg:1.3, xp:.85,  crash:1.5}
+};
+const DIFF_IDS = Object.keys(DIFFS);
+let diffId = (() => { try { const d = localStorage.getItem('ns_diff'); return DIFFS[d] ? d : 'normal'; } catch(e){ return 'normal'; } })();
+function setDiff(id){ diffId = id; try { localStorage.setItem('ns_diff', id); } catch(e){} }
 let mapId = (() => { try { const m = localStorage.getItem('ns_map'); return MAPS[m] ? m : 'llanura'; } catch(e){ return 'llanura'; } })();
 let MAP = MAPS[mapId];
 const rocks = [], walls = [], lavas = [];
@@ -99,7 +108,7 @@ function bulletHitObstacle(b){
     }
   }
 }
-function startGame(){ buildMap(mapId); relocateAll(); if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){} state = 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; }
+function startGame(){ buildMap(mapId); relocateAll(); if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){} while (enemies.length > DIFFS[diffId].bots) enemies.pop(); while (enemies.length < DIFFS[diffId].bots) spawnEnemy(); state = 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; }
 function relocateAll(){
   player.x = WORLD/2; player.y = WORLD/2; player.vx = player.vy = 0;
 }
@@ -129,6 +138,8 @@ addEventListener('keydown', e => {
   if (state === 'menu'){
     if (e.key === 'Enter'){ startGame(); }
     else if (e.key === 'Backspace'){ playerName = playerName.slice(0, -1); }
+    else if (e.key === 'ArrowUp'){ setDiff(DIFF_IDS[(DIFF_IDS.indexOf(diffId) + DIFF_IDS.length - 1) % DIFF_IDS.length]); }
+    else if (e.key === 'ArrowDown'){ setDiff(DIFF_IDS[(DIFF_IDS.indexOf(diffId) + 1) % DIFF_IDS.length]); }
     else if (e.key === 'ArrowLeft'){ buildMap(MAP_IDS[(MAP_IDS.indexOf(mapId) + MAP_IDS.length - 1) % MAP_IDS.length]); }
     else if (e.key === 'ArrowRight'){ buildMap(MAP_IDS[(MAP_IDS.indexOf(mapId) + 1) % MAP_IDS.length]); }
     else if (e.key.length === 1 && /[\p{L}\p{N} _-]/u.test(e.key) && playerName.length < 12){ playerName += e.key; }
@@ -379,9 +390,11 @@ let bossTimer = 60*40, bossWarn = 0;
 const xpNeed = l => 40 + l * 35;
 function derived(t){
   const u = t.up, cc = CLASSES[t.cls || 'base'];
-  return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1), dmg: 10 + u.bdmg*4, spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6), acc: (0.45 + u.move*0.05) * (cc.mv || 1), regen: 0.02 + u.regen*0.03};
+  const isE = t !== player && !t.boss, D = DIFFS[diffId];
+  return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1) * (isE ? D.eHp : 1), dmg: (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6), acc: (0.45 + u.move*0.05) * (cc.mv || 1), regen: 0.02 + u.regen*0.03};
 }
 function gainXp(t, n){
+  if (t === player) n *= DIFFS[diffId].xp;
   if (t.xpBoost > 0) n *= 2;
   t.xp += n; t.score += n;
   while (t.xp >= xpNeed(t.level)){ t.xp -= xpNeed(t.level); t.level++; t.points++; t.r = 26 + Math.min(14, t.level*0.4); if (t === player){ sfx('level'); ring(t.x, t.y, '#ffd84a', 120, 6); floatText(t.x, t.y - 50, '¡NIVEL ' + t.level + '!', '#ffd84a', 22); } }
@@ -394,7 +407,7 @@ function spawnEnemy(){
   const e = {x, y, vx:0, vy:0, r:26, angle:0, hp:100, maxHp:100, cd:0, score:0, recoil:0, level:1, xp:0, points:0,
     up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}, color: colors[(Math.random()*colors.length)|0], name: names[(Math.random()*names.length)|0],
     cls:'base', slow:0, frenzy:0, aim:{x:0,y:0,active:false}, team:'e'+Math.random(), target:null, wander: rand(0,6.28), think:0};
-  const lv = Math.max(1, Math.min(24, player.level - 2 + (Math.random()*5|0))); for (let i=1;i<lv;i++){ gainXp(e, xpNeed(e.level)); }
+  const lv = Math.max(1, Math.min(24, player.level - 2 + DIFFS[diffId].lv + (Math.random()*5|0))); for (let i=1;i<lv;i++){ gainXp(e, xpNeed(e.level)); }
   enemies.push(e);
 }
 for (let i = 0; i < 7; i++) spawnEnemy();
@@ -466,6 +479,7 @@ function hurt(t, dmg, owner){
   if (!t || t.hp <= 0 || t.dead) return;
   if (t.sides){ t.hp -= dmg; t.hit = 6; t.last = owner; return; }
   if (t.shield > 0){ ring(t.x, t.y, '#4fd8ff', 40, 2); return; }
+  if (t === player && owner && owner.boss) dmg *= DIFFS[diffId].bossDmg;
   t.hp -= dmg; t.hit = 5;
   floatText(t.x, t.y - t.r - 6, Math.round(dmg), t === player ? '#ff6b6b' : '#fff', t.boss ? 16 : 13);
   if (t === player){ hurtFlash = 1; sfx('hurt'); addShake(5); }
@@ -675,7 +689,7 @@ function stepBullets(){
       if (b.hits && b.hits.has(t)) continue;
       if (Math.hypot(b.x-t.x, b.y-t.y) < t.r + b.r){
         if (t.shield > 0){ b.life = 0; ring(b.x, b.y, '#4fd8ff', 24, 2); sfx('hit', .5); break; }
-        t.hp -= b.dmg; t.hit = 5;
+        t.hp -= b.dmg * (t === player && b.owner && b.owner.boss ? DIFFS[diffId].bossDmg : 1); t.hit = 5;
         sfx('hit'); floatText(b.x, b.y - 10, Math.round(b.dmg), t === player ? '#ff6b6b' : '#fff', t.boss ? 16 : 13);
         if (t === player){ hurtFlash = 1; sfx('hurt'); addShake(5); }
         if (b.chain) chainFrom(t, b);
@@ -736,7 +750,7 @@ let lastBoss = null, bossWarnName = '', bossWarnSub = '';
 function spawnBoss(kind){
   if (!kind){ const ks = Object.keys(BOSS_DEFS).filter(k => k !== lastBoss); kind = ks[(Math.random()*ks.length)|0]; }
   lastBoss = kind;
-  const D = BOSS_DEFS[kind], a = rand(0, PI2), mult = 1 + Math.min(40, player.level) * .05, hp = Math.round(D.hp * mult);
+  const D = BOSS_DEFS[kind], a = rand(0, PI2), mult = 1 + Math.min(40, player.level) * .05, hp = Math.round(D.hp * mult * DIFFS[diffId].boss);
   bosses.push({boss:true, kind, name:D.name, reward:D.reward, x: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.cos(a)*900)), y: Math.max(300, Math.min(WORLD-300, WORLD/2 + Math.sin(a)*900)),
     vx:0, vy:0, r:D.r, hp, maxHp:hp, rot:0, t:0, color:D.color, level:30, score:0, angle:0, beams:[], ghosts:[], warn:0, warnPos:null, aim:{x:0,y:0,active:false}, frenzy:0});
   bossWarn = 260; bossWarnName = D.name; bossWarnSub = D.sub; sfx('boss'); addShake(14);
@@ -899,9 +913,9 @@ function update(){
   _targetCache.clear();
   stepFx();
   if (!player.dead){ player.time++; if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
-  if (--crashTimer <= 0){ crashTimer = Math.max(90, 260 - player.level*6); const n = shapes.filter(s => s.crasher).length; if (!player.dead && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
+  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
   updateEvents();
-  for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); spawnEnemy(); } }
+  for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < DIFFS[diffId].bots) spawnEnemy(); } }
   if (lavas.length){
     for (const t of [player, ...enemies]){
       if (t.dead) continue;
@@ -1448,7 +1462,13 @@ function drawOverlay(){
     ctx.fillStyle = '#19c6ff'; ctx.font = 'bold 26px system-ui'; ctx.fillText('◀', cx - 170, my2 + 8); ctx.fillText('▶', cx + 170, my2 + 8);
     uiButtons.push({x: cx - 200, y: my2 - 18, w: 56, h: 40, fn: prev}, {x: cx + 144, y: my2 - 18, w: 56, h: 40, fn: next});
     MAP_IDS.forEach((id, i) => { ctx.fillStyle = id === mapId ? '#ffd84a' : '#3b4676'; ctx.beginPath(); ctx.arc(cx + (i - (MAP_IDS.length-1)/2)*16, my2 + 38, 4, 0, 7); ctx.fill(); }); }
-  const by = ny + (small ? 118 : 146);
+  const dy0 = my2 + (small ? 56 : 66), dw = small ? 84 : 96, dcol = {facil:'#7dff9a', normal:'#19c6ff', dificil:'#ff6b6b'};
+  DIFF_IDS.forEach((id, i) => { const x0 = cx - dw*1.5 - 6 + i*(dw + 6), on = id === diffId;
+    ctx.fillStyle = on ? dcol[id] : 'rgba(255,255,255,.07)'; ctx.fillRect(x0, dy0, dw, 28);
+    ctx.fillStyle = on ? '#04121c' : '#8da0e0'; ctx.font = 'bold 13px system-ui'; ctx.fillText(DIFFS[id].name, x0 + dw/2, dy0 + 19);
+    uiButtons.push({x: x0, y: dy0, w: dw, h: 28, fn: () => setDiff(id)}); });
+  if (!small){ ctx.fillStyle = '#7f90d0'; ctx.font = '11px system-ui'; ctx.fillText(DIFFS[diffId].desc, cx, dy0 + 44); }
+  const by = dy0 + (small ? 38 : 60);
   ctx.fillStyle = '#19c6ff'; ctx.fillRect(cx - 120, by, 240, 54); ctx.fillStyle = '#04121c'; ctx.font = 'bold 22px system-ui'; ctx.fillText('JUGAR', cx, by + 35);
   uiButtons.push({x: cx - 120, y: by, w: 240, h: 54, fn: startGame});
   ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 14px system-ui'; ctx.fillText('Mejor puntuación: ' + bestScore, cx, by + 78);
