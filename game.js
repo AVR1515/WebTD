@@ -1,4 +1,4 @@
-// Neon Siege - v2: enemigos IA, vida, niveles y mejoras
+// Neon Siege - v3: clases evolucionables
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
@@ -11,6 +11,10 @@ addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key);
   if (n >= 1 && n <= 6 && player.points > 0 && !player.dead){ const k = STATS[n-1].k; if (player.up[k] < 7){ player.up[k]++; player.points--; } }
+  if (!player.dead && player.level >= CLS_LEVEL && player.cls === 'base'){
+    const m = {q:'duo', w:'sniper', e:'burst'}[e.key.toLowerCase()];
+    if (m){ player.cls = m; keys['w'] = keys['e'] = keys['q'] = false; }
+  }
   if (e.key === 'Enter' && player.dead) respawn();
 });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
@@ -19,7 +23,7 @@ addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; }
 addEventListener('mousedown', () => mouse.down = true);
 addEventListener('mouseup', () => mouse.down = false);
 
-function respawn(){ Object.assign(player, {x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}}); }
+function respawn(){ Object.assign(player, {cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}}); }
 const rand = (a, b) => a + Math.random() * (b - a);
 
 const STATS = [
@@ -31,8 +35,16 @@ const STATS = [
   {k:'move', name:'Velocidad', color:'#b58bff'},
 ];
 const player = {x: WORLD/2, y: WORLD/2, vx: 0, vy: 0, r: 26, angle: 0, hp: 100, maxHp: 100, cd: 0, score: 0, recoil: 0,
-  level: 1, xp: 0, points: 0, dead: false, up: {regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}, color:'#19c6ff', team:'p'};
+  level: 1, xp: 0, points: 0, dead: false, cls: 'base', up: {regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}, color:'#19c6ff', team:'p'};
 const enemies = [];
+const CLASSES = {
+  base:   {name:'Básico', key:null, rl:1,  dm:1,   sp:1,   barrels:[{o:0,len:34,w:22,a:0,d:0}]},
+  duo:    {name:'Dúo', key:'Q', rl:.8, dm:.75, sp:1,   barrels:[{o:-11,len:34,w:16,a:0,d:0},{o:11,len:34,w:16,a:0,d:7}]},
+  sniper: {name:'Francotirador', key:'W', rl:2.1, dm:2.4, sp:1.7, barrels:[{o:0,len:52,w:18,a:0,d:0}]},
+  burst:  {name:'Ráfaga', key:'E', rl:1.9, dm:.55, sp:.9, barrels:[{o:0,len:30,w:26,a:-.3,d:0},{o:0,len:34,w:26,a:0,d:0},{o:0,len:30,w:26,a:.3,d:0}]},
+};
+player.cls = 'base';
+const CLS_LEVEL = 4;
 const xpNeed = l => 40 + l * 35;
 function derived(t){
   const u = t.up;
@@ -48,7 +60,7 @@ function spawnEnemy(){
   let x, y; do { x = rand(100, WORLD-100); y = rand(100, WORLD-100); } while (Math.hypot(x-player.x, y-player.y) < 700);
   const e = {x, y, vx:0, vy:0, r:26, angle:0, hp:100, maxHp:100, cd:0, score:0, recoil:0, level:1, xp:0, points:0,
     up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}, color: colors[(Math.random()*colors.length)|0], name: names[(Math.random()*names.length)|0],
-    team:'e'+Math.random(), target:null, wander: rand(0,6.28), think:0};
+    cls:'base', team:'e'+Math.random(), target:null, wander: rand(0,6.28), think:0};
   const lv = 1 + (Math.random()*4|0); for (let i=1;i<lv;i++){ gainXp(e, xpNeed(e.level)); }
   enemies.push(e);
 }
@@ -77,16 +89,22 @@ function boom(x, y, color, n = 8){
 
 function shoot(t){
   if (t.cd > 0) return;
-  const d = derived(t);
-  t.cd = d.reload; t.recoil = 8;
-  const bx = t.x + Math.cos(t.angle) * (t.r + 34), by = t.y + Math.sin(t.angle) * (t.r + 34);
-  bullets.push({x: bx, y: by, vx: Math.cos(t.angle)*d.spd + t.vx*.5, vy: Math.sin(t.angle)*d.spd + t.vy*.5, life: 80, r: 9, dmg: d.dmg, owner: t});
+  const d = derived(t), c = CLASSES[t.cls || 'base'];
+  t.cd = d.reload * c.rl; t.recoil = 8;
+  for (const br of c.barrels){
+    const ang = t.angle + br.a;
+    const fx = Math.cos(ang), fy = Math.sin(ang), px = -fy, py = fx;
+    const bx = t.x + fx * (t.r + br.len) + px * br.o, by = t.y + fy * (t.r + br.len) + py * br.o;
+    const sp = d.spd * c.sp * (1 + (br.a ? rand(-.08,.08) : 0));
+    bullets.push({x: bx, y: by, vx: fx*sp + t.vx*.5, vy: fy*sp + t.vy*.5, life: c.sp > 1.5 ? 70 : 80, r: c.dm > 2 ? 11 : 9, dmg: d.dmg * c.dm, owner: t, col: t.color});
+  }
   t.vx -= Math.cos(t.angle) * 0.6; t.vy -= Math.sin(t.angle) * 0.6;
 }
 function aiStep(e){
   const d = derived(e);
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= 0.85;
+  if (e.level >= CLS_LEVEL && e.cls === 'base'){ const ks = ['duo','sniper','burst']; e.cls = ks[(Math.random()*3)|0]; }
   if (e.points > 0){ const k = Object.keys(e.up)[(Math.random()*6)|0]; if (e.up[k] < 7){ e.up[k]++; e.points--; } }
   e.think--;
   if (e.think <= 0){
@@ -208,7 +226,7 @@ function draw(){
     }
   }
   for (const b of bullets){
-    ctx.fillStyle = '#4fd8ff'; ctx.strokeStyle = '#1b7fa3'; ctx.lineWidth = 3;
+    ctx.fillStyle = b.col || '#4fd8ff'; ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); ctx.stroke();
   }
   for (const p of particles){
@@ -237,6 +255,13 @@ function draw(){
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui'; ctx.fillText(st.name + (player.points>0 && lvl<7 ? '  [' + (i+1) + ']' : ''), px+8, y+15);
   });
   if (player.points > 0){ ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 14px system-ui'; ctx.fillText('+' + player.points + ' puntos de mejora', px, py - 10); }
+  if (!player.dead && player.level >= CLS_LEVEL && player.cls === 'base'){
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W/2-250, 80, 500, 64);
+    ctx.fillStyle = '#ffd84a'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.fillText('¡Evoluciona tu tanque!', W/2, 102);
+    ctx.fillStyle = '#fff'; ctx.font = '14px system-ui';
+    ctx.fillText('[Q] Dúo     [W] Francotirador     [E] Ráfaga', W/2, 128); ctx.textAlign = 'left';
+  }
+  if (player.cls !== 'base'){ ctx.fillStyle = '#9fb0ff'; ctx.font = 'bold 13px system-ui'; ctx.fillText('Clase: ' + CLASSES[player.cls].name, 20, 82); }
   // leaderboard
   const lb = [player, ...enemies].sort((a,b)=>b.score-a.score).slice(0,6);
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(W-196, 14, 180, 28 + lb.length*20);
@@ -257,9 +282,11 @@ function draw(){
 
 function drawTank(t){
   ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.angle);
-  const bl = t.r + 34 - t.recoil;
   ctx.fillStyle = '#8a93a8'; ctx.strokeStyle = '#4a5166'; ctx.lineWidth = 4;
-  ctx.fillRect(0, -11, bl, 22); ctx.strokeRect(0, -11, bl, 22);
+  for (const br of CLASSES[t.cls||'base'].barrels){
+    ctx.save(); ctx.rotate(br.a); const bl = t.r + br.len - t.recoil*(br.d?.6:1);
+    ctx.fillRect(0, br.o - br.w/2, bl, br.w); ctx.strokeRect(0, br.o - br.w/2, bl, br.w); ctx.restore();
+  }
   ctx.fillStyle = t.hit ? '#fff' : t.color; ctx.strokeStyle = 'rgba(0,0,0,.4)';
   ctx.beginPath(); ctx.arc(0, 0, t.r, 0, 7); ctx.fill(); ctx.stroke();
   ctx.restore();
