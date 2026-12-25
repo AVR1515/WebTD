@@ -38,9 +38,12 @@ Criterio: tabla de victorias de clases entre 30 % y 70 %.
 - v40 Instalable (PWA) y funcionamiento sin conexión; exportar/importar progreso.
 - v41 Más idiomas (español + inglés como mínimo).
 
-## Fase 7 — Multijugador en línea (v42+)
-Requiere servidor. Se hará al final: arquitectura (servidor autoritativo), salas, predicción en cliente,
-anti-trampas básico, tabla de clasificación global.
+## Fase 7 — Multijugador en línea 🟡 (v47: primera versión)
+Hecho en v47: `server.js` (salas de 4 letras, hasta 8 jugadores, sirve también los archivos del juego) y `net.js`.
+Arquitectura: el **anfitrión** ejecuta la simulación (los invitados son naves controladas por entradas); el servidor solo
+retransmite. Los invitados reciben instantáneas a ~20 Hz, predicen su propio movimiento y dibujan con el motor normal.
+Pendiente: servidor autoritativo propio (anti-trampas real), tabla de clasificación global, modos por equipos online,
+sonido de disparos ajenos, reconexión, y probar con jugadores y redes reales (solo probado en local con 2 navegadores).
 
 ## Orden recomendado
 Fase 1 → 2 → 3 → 4 → 5 → 6 → 7. Las fases 4 y 5 pueden intercambiarse sin problema.
