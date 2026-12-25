@@ -1361,7 +1361,7 @@ function update(){
   for (const B of bosses) bossStep(B);
   if (bossWarn > 0) bossWarn--;
   modeStep();
-  navBudget = 3;
+  navBudget = 2;
   if (player.dead){ for (const e of enemies) aiStep(e); stepBullets(); droneStep(); sweepFx(); return; }
   let ax = (keys['d']||keys['arrowright']?1:0) - (keys['a']||keys['arrowleft']?1:0);
   let ay = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
