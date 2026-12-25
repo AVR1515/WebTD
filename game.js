@@ -1,4 +1,5 @@
-// Neon Siege - v32: eventos nuevos (minas en cadena, agujero negro, mercader estelar) y botín de jefes.
+// Neon Siege - v33: escudo de energía regenerable y daño por partes (motor/armas dañados, humo y chispas).
+// v32: eventos nuevos (minas en cadena, agujero negro, mercader estelar) y botín de jefes.
 // v31: modo Laboratorio (sandbox: elige cualquier nave, muñecos de práctica, habilidad sin límite).
 // v30: modo Oleadas (olas crecientes, descanso entre olas, jefe cada 5).
 // v29: IA con navegación (A* alrededor de paredes y rocas) y cascos únicos por clase.
@@ -571,7 +572,7 @@ cv.addEventListener('touchend', endTouch, {passive: false});
 cv.addEventListener('touchcancel', endTouch, {passive: false});
 addEventListener('contextmenu', e => e.preventDefault());
 
-function respawn(){ run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}}); }
+function respawn(){ run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {es:undefined,esT:0,kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}}); }
 // ---------- Audio (WebAudio sintetizado) ----------
 let AC = null, master = null;
 let volume = (() => { try { const v = parseFloat(localStorage.getItem('ns_vol')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch(e){ return 1; } })();
@@ -758,10 +759,37 @@ function nextOptions(cls, level){ const o = NEXT[cls]; return o && level >= TIER
 const bosses = [];
 let bossTimer = 60*40, bossWarn = 0;
 const xpNeed = l => 40 + l * 35;
+// ---- v33: escudo de energía y daño por partes ----
+const esMaxOf = t => Math.round(24 + (t.level || 1)*3.2);
+function partFactors(t){
+  if (t.boss || t.dummy || !(t.maxHp > 0) || !(t.hp > 0)) return {e: 1, w: 1};
+  const f = t.hp / t.maxHp; return {e: f < .35 ? .72 : f < .6 ? .88 : 1, w: f < .2 ? 1.4 : f < .4 ? 1.2 : 1};
+}
+function absorb(t, dmg){
+  if (t.boss || t.sides || t.dummy) return dmg;
+  if (t.es === undefined) t.es = esMaxOf(t);
+  t.esT = 0; if (t.es <= 0) return dmg;
+  const a = Math.min(t.es, dmg); t.es -= a; t.esHit = 12;
+  if (t.es <= 0){ ring(t.x, t.y, '#4fd8ff', 90, 5); floatText(t.x, t.y - t.r - 24, 'ESCUDO ROTO', '#4fd8ff', 12); if (t === player) sfx('hurt', .8); else sfx('hit', .6); }
+  return dmg - a;
+}
+function shieldStep(){
+  for (const t of [player, ...enemies]){
+    if (t.dead || t.dummy) continue; const mx = esMaxOf(t); if (t.es === undefined) t.es = mx;
+    t.esT = (t.esT || 0) + 1; if (t.esHit > 0) t.esHit--;
+    if (t.es < mx && t.esT > 150){ const was = t.es; t.es = Math.min(mx, t.es + mx*.012); if (was <= 0 && t.es > 0 && t === player) sfx('upgrade', .5); }
+  }
+  if (run.t % 5 === 0 && particles.length < MAX_PARTICLES - 40) for (const t of [player, ...enemies]){
+    if (t.dead || t.dummy || !(t.maxHp > 0)) continue; const f = t.hp / t.maxHp; if (f >= .6) continue;
+    const bx = t.x - Math.cos(t.angle)*t.r*.8, by = t.y - Math.sin(t.angle)*t.r*.8;
+    particles.push({x: bx + rand(-4, 4), y: by + rand(-4, 4), vx: rand(-.4, .4) - Math.cos(t.angle)*.5, vy: rand(-.4, .4) - Math.sin(t.angle)*.5 - .2, life: .9, color: f < .2 ? '#ff7a2f' : '#5b6178'});
+    if (f < .4 && Math.random() < .5) particles.push({x: t.x + rand(-t.r*.6, t.r*.6), y: t.y + rand(-t.r*.6, t.r*.6), vx: rand(-2, 2), vy: rand(-2, 2), life: .35, color: '#ffe680'});
+  }
+}
 function derived(t){
   const u = t.up, cc = CLASSES[t.cls || 'base'];
-  const isE = t !== player && !t.boss, D = DIFFS[diffId];
-  return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1) * (isE ? D.eHp : 1), dmg: (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6), acc: (0.45 + u.move*0.05) * (cc.mv || 1), regen: 0.02 + u.regen*0.03};
+  const isE = t !== player && !t.boss, D = DIFFS[diffId], pf = partFactors(t);
+  return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1) * (isE ? D.eHp : 1), dmg: (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6) * pf.w, acc: (0.45 + u.move*0.05) * (cc.mv || 1) * pf.e, regen: 0.02 + u.regen*0.03};
 }
 function gainXp(t, n){
   if (t === player) n = Math.max(1, Math.round(n * DIFFS[diffId].xp));
@@ -855,8 +883,10 @@ function hurt(t, dmg, owner){
   if (t.sides){ t.hp -= dmg; t.hit = 6; t.last = owner; return; }
   if (t.shield > 0){ ring(t.x, t.y, '#4fd8ff', 40, 2); return; }
   if (t === player && owner && owner.boss) dmg *= DIFFS[diffId].bossDmg;
-  t.hp -= dmg; t.hit = 5;
-  floatText(t.x, t.y - t.r - 6, Math.round(dmg), t === player ? '#ff6b6b' : '#fff', t.boss ? 16 : 13);
+  const full = dmg, rem = absorb(t, dmg); dmg = rem; t.hit = 5;
+  floatText(t.x, t.y - t.r - 6, Math.round(full), rem <= 0 ? '#4fd8ff' : t === player ? '#ff6b6b' : '#fff', t.boss ? 16 : 13);
+  if (rem <= 0){ ring(t.x, t.y, '#4fd8ff', 36, 2); return; }
+  t.hp -= dmg;
   if (t === player){ hurtFlash = 1; sfx('hurt'); addShake(5); }
   if (t.hp <= 0) killTank(t, owner);
 }
@@ -1147,9 +1177,9 @@ function stepBullets(){
       if (b.hits && b.hits.has(t)) continue;
       if (Math.hypot(b.x-t.x, b.y-t.y) < t.r + b.r){
         if (t.shield > 0){ b.life = 0; ring(b.x, b.y, '#4fd8ff', 24, 2); sfx('hit', .5); break; }
-        t.hp -= b.dmg * (t === player && b.owner && b.owner.boss ? DIFFS[diffId].bossDmg : 1); t.hit = 5;
-        sfx('hit'); floatText(b.x, b.y - 10, Math.round(b.dmg), t === player ? '#ff6b6b' : '#fff', t.boss ? 16 : 13);
-        if (t === player){ hurtFlash = 1; sfx('hurt'); addShake(5); }
+        const bd = b.dmg * (t === player && b.owner && b.owner.boss ? DIFFS[diffId].bossDmg : 1), brem = absorb(t, bd); t.hp -= brem; t.hit = 5;
+        sfx('hit'); floatText(b.x, b.y - 10, Math.round(b.dmg), brem <= 0 ? '#4fd8ff' : t === player ? '#ff6b6b' : '#fff', t.boss ? 16 : 13);
+        if (t === player && brem > 0){ hurtFlash = 1; sfx('hurt'); addShake(5); }
         if (b.chain) chainFrom(t, b);
         if (b.slow && !t.boss) t.slow = 80;
         if (b.pierce > 0){ b.pierce--; (b.hits = b.hits || new Set()).add(t); } else b.life = 0;
@@ -1502,7 +1532,7 @@ function update(){
   stepFx();
   if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
   if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
-  updateEvents();
+  updateEvents(); shieldStep();
   trailStep();
   for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < botTarget()) spawnEnemy(); } }
   if (lavas.length){
@@ -1847,6 +1877,11 @@ function draw(){
   { const bw = T ? 260 : 360, x0 = W/2 - bw/2, hpH = T ? 18 : 22, hpY = H - (T ? 62 : 72), xpH = T ? 11 : 14, xpY = hpY + hpH + 6, f = pl.maxHp > 0 ? pl.hp / pl.maxHp : 0;
     const c1 = f > .5 ? '#3df08a' : f > .25 ? '#ffc93d' : '#ff3b5c', c2 = f > .5 ? '#b6ff6b' : f > .25 ? '#ff9f1c' : '#ff7a5c';
     bar(x0, hpY, bw, hpH, f, c1, c2);
+    { const em = esMaxOf(pl), ef = pl.es === undefined ? 1 : Math.max(0, pl.es/em), eh = T ? 6 : 8, ey = hpY - eh - 3; bar(x0, ey, bw, eh, ef, '#2fa8e0', '#8fe6ff');
+      if (pl.esHit > 0){ ctx.fillStyle = 'rgba(160,240,255,' + pl.esHit/16 + ')'; rr(x0, ey, bw*ef, eh, eh/2); ctx.fill(); }
+      label('ESCUDO ' + Math.round(ef*100) + '%', x0 + bw + 8, ey + eh, 'bold 9px system-ui', ef > 0 ? '#8fe6ff' : '#ff8f9a', 'left', 0);
+      const pf = partFactors(pl), chips = []; if (pf.e < 1) chips.push(['MOTOR DAÑADO', pf.e < .8 ? '#ff5f6d' : '#ffc93d']); if (pf.w > 1) chips.push(['ARMAS DAÑADAS', pf.w > 1.3 ? '#ff5f6d' : '#ffc93d']);
+      let cxp = x0; chips.forEach(([tx, col]) => { const w = ctx.measureText ? 96 : 96; const blink = f < .2 && Math.floor(nowMs/250)%2; rr(cxp, ey - 20, w, 16, 8); ctx.fillStyle = blink ? col : 'rgba(10,14,30,.85)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); label(tx, cxp + w/2, ey - 8, 'bold 9px system-ui', blink ? '#fff' : col, 'center', 0); cxp += w + 6; }); }
     if (pl.shield > 0){ ctx.save(); ctx.shadowColor = '#4fd8ff'; ctx.shadowBlur = 12; ctx.strokeStyle = '#4fd8ff'; ctx.lineWidth = 2; rr(x0 - 1, hpY - 1, bw + 2, hpH + 2, (hpH + 2)/2); ctx.stroke(); ctx.restore(); }
     label(Math.max(0, Math.ceil(pl.hp)) + ' / ' + Math.round(pl.maxHp), W/2, hpY + hpH - (T ? 5 : 6), 'bold ' + (T ? 11 : 12) + 'px system-ui', '#fff', 'center');
     bar(x0, xpY, bw, xpH, pl.xp / xpNeed(pl.level), '#ffb81c', '#ffe680');
@@ -2368,10 +2403,12 @@ function drawTank(t){
   { const sp = bodySprite(t.color, R, t.hit > 0, shipKind(t.cls), DEPTH[t.cls || 'base'] || 0); ctx.drawImage(sp.c, -sp.sz/2, -sp.sz/2); }
   ctx.restore();
   if (t.hit) t.hit--;
+  if (t.es !== undefined && t.es < esMaxOf(t) && !t.dummy){ const ef = Math.max(0, t.es/esMaxOf(t)); rr(t.x - 28, t.y + R + 4, 56, 4, 2); ctx.fillStyle = 'rgba(0,0,10,.6)'; ctx.fill(); if (ef > .02){ rr(t.x - 28, t.y + R + 4, Math.max(4, 56*ef), 4, 2); ctx.fillStyle = '#4fd8ff'; ctx.fill(); } }
   if (t.hp < t.maxHp){
     const hf = Math.max(0, t.hp / t.maxHp); rr(t.x - 28, t.y + R + 10, 56, 7, 3.5); ctx.fillStyle = 'rgba(0,0,10,.6)'; ctx.fill();
     if (hf > .02){ rr(t.x - 28, t.y + R + 10, Math.max(7, 56*hf), 7, 3.5); ctx.fillStyle = hf > .5 ? '#7dff9a' : hf > .25 ? '#ffc93d' : '#ff5f6d'; ctx.fill(); }
   }
+  if (t.es > 0 && !(t.shield > 0) && !t.dummy){ const mx = esMaxOf(t), k = t.es/mx, hit = (t.esHit || 0)/12; ctx.save(); ctx.strokeStyle = 'rgba(110,225,255,' + (.14 + .22*k + .6*hit) + ')'; ctx.fillStyle = 'rgba(79,216,255,' + (.03 + .1*hit) + ')'; ctx.lineWidth = 1.5 + 2.5*hit; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
   if (t.shield > 0){ ctx.save(); ctx.globalAlpha = t.shield < 60 && Math.floor(t.shield/6)%2 ? .25 : .55; ctx.strokeStyle = '#4fd8ff'; ctx.fillStyle = 'rgba(79,216,255,.12)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 12, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
   ctx.fillStyle = t === player ? '#9fe8ff' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText((t === player && badgeSym() ? badgeSym() + ' ' : '') + t.name, t.x, t.y - t.r - 10); ctx.textAlign = 'left';
 }
@@ -2523,7 +2560,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v32', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v33', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
