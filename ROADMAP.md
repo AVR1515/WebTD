@@ -1,6 +1,6 @@
 # Neon Siege — Plan por fases
 
-Estado actual: v28 (Fases 1 y 2 completas: naves, jefes capitales, créditos, hangar, desafíos diarios, 45 logros).
+Estado actual: v35 (Fases 1, 2 y 3 completas). Extras hechos: IA con navegación (v29), cascos únicos por clase (v29), modo Laboratorio (v31).
 Regla de trabajo: cada fase = una o más versiones, cada una subida a `main` con capturas de progreso.
 
 ## Fase 1 — Coherencia visual (v23–v25) ✅ HECHA
@@ -15,7 +15,8 @@ Criterio de cierre: no queda ningún elemento con el diseño antiguo; 60 FPS est
 - v28 Desafíos diarios + ampliar logros de 17 a ~40 con recompensas.
 Criterio: el jugador siempre tiene una meta corta (siguiente skin, desafío del día).
 
-## Fase 3 — Jugabilidad y contenido (v29–v33)
+## Fase 3 — Jugabilidad y contenido (v30–v35) ✅ HECHA
+Hecho: Oleadas (v30), Laboratorio (v31), eventos minas/agujero negro/mercader + botín de jefes (v32), escudo y daño por partes (v33), Equipos (v34), dificultad adaptativa + equilibrio (v35). Pendiente de esta fase: portales y enemigos nuevos.
 - v29 Modo Oleadas (descansos entre oleadas, dificultad creciente).
 - v30 Nuevos eventos y enemigos: minas en cadena, portales, agujeros negros, mercader; botín de jefes.
 - v31 Daño por partes y escudos visibles.
