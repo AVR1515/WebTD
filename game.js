@@ -1,4 +1,5 @@
-// Neon Siege - v37: naves con torretas automáticas que apuntan y disparan solas (Torreta, Fortín, Artillera).
+// Neon Siege - v38: las naves eléctricas (Arco Voltaico, Fulgor, Nexo, Tesla) lanzan rayos automáticos que saltan entre enemigos.
+// v37: naves con torretas automáticas que apuntan y disparan solas (Torreta, Fortín, Artillera).
 // v36: mejora final dorada 'Maestría' (tecla 7), tope de puntos útiles.
 // v35: dificultad adaptativa (rivales se ajustan a tu rendimiento) y pasada de equilibrio.
 // v34: modo Equipos (Azul vs Rojo, aliados IA, reaparición, primero en llegar a N bajas).
@@ -649,6 +650,7 @@ function sfx(name, vol = 1){
     case 'upgrade': tone(660, 990, .09, 'triangle', .12); break;
     case 'missile': noise(.22, .1*vol, 3000); tone(300, 700, .18, 'sawtooth', .05*vol); break;
     case 'zap':     tone(1400, 180, .12, 'sawtooth', .1*vol); noise(.08, .08*vol, 6000); break;
+    case 'zap':     tone(1500, 180, .16, 'sawtooth', .13*vol); tone(900, 120, .24, 'square', .06*vol); break;
     case 'well':    tone(70, 40, .5, 'sine', .22*vol); tone(140, 60, .4, 'triangle', .08*vol); break;
     case 'drone':   tone(900, 1200, .05, 'triangle', .06*vol); break;
     case 'abil':    tone(200, 900, .25, 'sawtooth', .13*vol); noise(.2, .12*vol, 4000); break;
@@ -729,7 +731,7 @@ Object.assign(CLASSES, {
   cross:    {name:'Cruz Veloz', rl:.55, dm:1.39, sp:1.15, barrels: ring8(4, 38, 12)},
   trio:     {name:'Trío Pesado', rl:1.2, dm:1.04, sp:1.1, rad:11, barrels:[B(-17,40,22), B(0,48,22), B(17,40,22,0,7)]},
   lancers:  {name:'Lanceros', rl:1.1, dm:0.68, sp:1.9, pierce:1, barrels:[B(-12,58,14), B(12,58,14,0,8)]},
-  tesla:    {name:'Tesla', rl:4.6, dm:3.4, sp:2.3, rad:13, pierce:6, barrels:[B(0,72,22)]},
+  tesla:    {name:'Tesla', rl:4.6, dm:3.4, sp:2.3, rad:13, pierce:6, bolt:{range:440, cd:50, n:3, dm:2.4}, barrels:[B(0,72,22)]},
   twinrail: {name:'Rail Doble', rl:3, dm:1.16, sp:2.1, pierce:3, barrels:[B(-10,66,12), B(10,66,12,0,8)]},
   ghost:    {name:'Fantasma', rl:1.9, dm:1.41, sp:2.7, barrels:[B(0,90,12)]},
   hunter:   {name:'Cazador', rl:1.3, dm:0.58, sp:2.1, barrels:[B(0,80,12), B(0,62,24,0,6)]},
@@ -770,9 +772,9 @@ Object.assign(CLASSES, {
   horizonte:{name:'Horizonte', rl:5.5, dm:2.51, sp:.3, rad:18, well:{R:210, life:170, pull:.65, implode:1}, barrels:[B(0,34,42)]},
   remolino: {name:'Remolino', rl:3.4, dm:0.69, sp:.33, rad:12, well:{R:150, life:230, pull:.8, spin:1}, barrels:[B(-10,30,24), B(10,30,24,0,6)]},
   // Arco (rayos encadenados)
-  arco:     {name:'Arco Voltaico', rl:1.5, dm:.9, sp:1.3, rad:8, chain:{n:3, range:230}, barrels:[B(-10,36,16), B(10,36,16,0,6)]},
-  fulgor:   {name:'Fulgor', rl:2.4, dm:3.16, sp:1.5, rad:9, chain:{n:7, range:260}, barrels:[B(0,50,20)]},
-  nexo:     {name:'Nexo', rl:1.3, dm:0.82, sp:1.3, rad:8, chain:{n:4, range:230, slow:1}, barrels: fan(3, .14, 36, 14)},
+  arco:     {name:'Arco Voltaico', rl:1.5, dm:.9, sp:1.3, rad:8, chain:{n:3, range:230}, bolt:{range:340, cd:80, n:2, dm:1.1}, barrels:[B(-10,36,16), B(10,36,16,0,6)]},
+  fulgor:   {name:'Fulgor', rl:2.4, dm:3.16, sp:1.5, rad:9, chain:{n:7, range:260}, bolt:{range:400, cd:55, n:4, dm:2.0}, barrels:[B(0,50,20)]},
+  nexo:     {name:'Nexo', rl:1.3, dm:0.82, sp:1.3, rad:8, chain:{n:4, range:230, slow:1}, bolt:{range:340, cd:60, n:3, dm:.9, slow:1}, barrels: fan(3, .14, 36, 14)},
 });
 // árbol de evolución: cada clase -> opciones siguientes. Niveles requeridos por profundidad.
 const NEXT = {
@@ -810,6 +812,26 @@ function absorb(t, dmg){
   const a = Math.min(t.es, dmg); t.es -= a; t.esHit = 12;
   if (t.es <= 0){ ring(t.x, t.y, '#4fd8ff', 90, 5); floatText(t.x, t.y - t.r - 24, 'ESCUDO ROTO', '#4fd8ff', 12); if (t === player) sfx('hurt', .8); else sfx('hit', .6); }
   return dmg - a;
+}
+function boltStep(t){
+  const c = CLASSES[t.cls || 'base']; if (!c.bolt) return;
+  t.boltCd = (t.boltCd === undefined ? 40 : t.boltCd) - (t.rapid > 0 ? 1.6 : 1); if (t.boltCd > 0) return;
+  const bc = c.bolt, d = derived(t); let best = null, bd = bc.range;
+  for (const o of allTargets(t)){ if (o.hp <= 0 || o.dead) continue; const dd = Math.hypot(o.x - t.x, o.y - t.y) * (o.sides ? 1.3 : 1); if (dd < bd){ bd = dd; best = o; } }
+  if (!best){ t.boltCd = 10; return; }
+  t.boltCd = bc.cd;
+  const vis = new Set([t]); let cur = {x: t.x + Math.cos(t.angle)*t.r*.6, y: t.y + Math.sin(t.angle)*t.r*.6}, tgt = best, dmg = d.dmg*bc.dm;
+  for (let i = 0; i <= bc.n && tgt; i++){
+    const pts = [{x: cur.x, y: cur.y}], N = 9, dx = tgt.x - cur.x, dy = tgt.y - cur.y, L = Math.hypot(dx, dy) || 1, nx = -dy/L, ny = dx/L;
+    for (let k = 1; k < N; k++){ const f = k/N, j = rand(-1, 1)*Math.min(26, L*.12); pts.push({x: cur.x + dx*f + nx*j, y: cur.y + dy*f + ny*j}); }
+    pts.push({x: tgt.x, y: tgt.y}); arcs.push({pts, life: 1, dec: .08, bolt: 1, col: i ? '#9fe8ff' : '#e8fbff'});
+    if (i === 0 && L > 80){ const m = pts[4], a = Math.atan2(dy, dx) + rand(-.9, .9), bp = [{x: m.x, y: m.y}]; for (let k = 1; k < 4; k++) bp.push({x: m.x + Math.cos(a)*k*20 + rand(-6, 6), y: m.y + Math.sin(a)*k*20 + rand(-6, 6)}); arcs.push({pts: bp, life: .8, dec: .1, bolt: 1, thin: 1, col: '#9fe8ff'}); }
+    hurt(tgt, dmg, t); if (bc.slow && !tgt.sides) tgt.slow = 80; ring(tgt.x, tgt.y, '#9fe8ff', 34, 3); vis.add(tgt); dmg *= .78; cur = {x: tgt.x, y: tgt.y};
+    let nb = null, nd = 210; for (const o of allTargets(t)){ if (vis.has(o) || o.hp <= 0 || o.dead) continue; const q = Math.hypot(o.x - cur.x, o.y - cur.y); if (q < nd){ nd = q; nb = o; } } tgt = nb;
+  }
+  if (arcs.length > 60) arcs.splice(0, arcs.length - 60);
+  sfx('zap', t === player ? .5 : Math.max(0, 1 - Math.hypot(t.x - player.x, t.y - player.y)/900)*.25);
+  if (t === player) addShake(2);
 }
 function turretStep(t){
   const c = CLASSES[t.cls || 'base']; if (!c.turrets){ t.tur = null; return; }
@@ -1073,7 +1095,7 @@ function aiAbility(e, A){
   if (go) useAbility(e);
 }
 function aiStep(e){
-  if (e.dummy){ e.vx *= .9; e.vy *= .9; e.x += e.vx; e.y += e.vy; e.recoil *= .85; resolveObstacles(e); e.hp = Math.min(e.maxHp, e.hp + e.maxHp*.0015); return; }
+  if (e.dummy){ e.vx *= .9; e.vy *= .9; e.x += e.vx; e.y += e.vy; e.recoil *= .85; resolveObstacles(e); if (e.hp < (e.lh === undefined ? e.hp : e.lh)) e.ht = 0; e.lh = e.hp; e.ht = (e.ht || 0) + 1; if (e.ht > 150){ e.hp = Math.min(e.maxHp, e.hp + e.maxHp*.008); e.lh = e.hp; } return; }
   const A = AIS[e.ai || aiId], d = derived(e);
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= 0.85;
@@ -1610,7 +1632,7 @@ function update(){
   stepFx();
   if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
   if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'equipos' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
-  updateEvents(); shieldStep(); for (const t of [player, ...enemies]) if (!t.dead && !t.dummy) turretStep(t);
+  updateEvents(); shieldStep(); for (const t of [player, ...enemies]) if (!t.dead && !t.dummy){ turretStep(t); boltStep(t); }
   trailStep();
   for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < botTarget()) spawnEnemy(); } }
   if (lavas.length){
@@ -1660,7 +1682,7 @@ function update(){
   player.cd--; player.recoil *= 0.85;
   for (const e of enemies) aiStep(e);
   stepBullets(); droneStep();
-  for (const a of arcs) a.life -= .14;
+  for (const a of arcs) a.life -= a.dec || .14;
   for (let i = arcs.length-1; i >= 0; i--) if (arcs[i].life <= 0) arcs.splice(i,1);
   for (const s of shapes){
     if (s.crasher){
@@ -1847,8 +1869,12 @@ function draw(){
     ctx.restore();
   }
   for (const a of arcs){
-    ctx.globalAlpha = Math.max(0, a.life); ctx.strokeStyle = '#d6f6ff'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
-    ctx.beginPath(); a.pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x, p.y)); ctx.stroke();
+    const fl = a.bolt ? (Math.random() < .3 ? .55 : 1) : 1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); a.pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x, p.y));
+    if (a.bolt){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#3aa8ff'; ctx.lineWidth = a.thin ? 7 : 16; ctx.globalAlpha = Math.max(0, a.life)*.28*fl; ctx.stroke();
+      ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = a.thin ? 2.5 : 6; ctx.globalAlpha = Math.max(0, a.life)*.8*fl; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = a.thin ? 1 : 2.4; ctx.globalAlpha = Math.max(0, a.life)*fl; ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1; continue; }
+    ctx.globalAlpha = Math.max(0, a.life); ctx.strokeStyle = '#d6f6ff'; ctx.lineWidth = 3;
+    ctx.stroke();
     ctx.strokeStyle = '#4fd8ff'; ctx.lineWidth = 8; ctx.globalAlpha = Math.max(0, a.life) * .3; ctx.stroke(); ctx.globalAlpha = 1;
   }
   for (const b of bullets){
@@ -2488,6 +2514,7 @@ function drawTank(t){
   { const sp = bodySprite(t.color, R, t.hit > 0, shipKind(t.cls), DEPTH[t.cls || 'base'] || 0); ctx.drawImage(sp.c, -sp.sz/2, -sp.sz/2); }
   ctx.restore();
   if (t.hit) t.hit--;
+  if (cls.bolt && Math.random() < .4){ ctx.save(); ctx.strokeStyle = '#bff3ff'; ctx.lineWidth = 1.6; ctx.globalAlpha = .9; let a = rand(0, 6.28), rr0 = R*.9; ctx.beginPath(); ctx.moveTo(t.x + Math.cos(a)*rr0, t.y + Math.sin(a)*rr0); for (let k = 0; k < 3; k++){ a += rand(-.35, .35); rr0 += rand(5, 11); ctx.lineTo(t.x + Math.cos(a)*rr0 + rand(-3, 3), t.y + Math.sin(a)*rr0 + rand(-3, 3)); } ctx.stroke(); ctx.restore(); }
   if (cls.turrets && t.tur){
     cls.turrets.forEach((tc, i) => { const T = t.tur[i]; if (!T || T.wx === undefined) return; const rr0 = tc.w*(R/26) , rec = (T.rec || 0)*.5;
       ctx.save(); ctx.translate(T.wx, T.wy); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(2, 3, rr0 + 2, 0, 7); ctx.fill();
@@ -2654,7 +2681,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v37', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v38', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
