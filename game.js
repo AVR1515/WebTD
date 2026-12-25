@@ -1,4 +1,5 @@
-// Neon Siege - v33: escudo de energía regenerable y daño por partes (motor/armas dañados, humo y chispas).
+// Neon Siege - v34: modo Equipos (Azul vs Rojo, aliados IA, reaparición, primero en llegar a N bajas).
+// v33: escudo de energía regenerable y daño por partes (motor/armas dañados, humo y chispas).
 // v32: eventos nuevos (minas en cadena, agujero negro, mercader estelar) y botín de jefes.
 // v31: modo Laboratorio (sandbox: elige cualquier nave, muñecos de práctica, habilidad sin límite).
 // v30: modo Oleadas (olas crecientes, descanso entre olas, jefe cada 5).
@@ -62,11 +63,12 @@ const MODES = {
   reloj:    {name: 'Contrarreloj', col: '#ffd84a', desc: '5 minutos para conseguir la máxima puntuación.', dur: 60*60*5},
   jefes:    {name: 'Cacería de jefes', col: '#ff5f6d', desc: 'Derrota a los 5 jefes, uno tras otro.'},
   ultimo:   {name: 'Último en pie', col: '#b58bff', desc: 'La zona se cierra. Elimina a todos los rivales.'},
+  equipos:  {name: 'Equipos', col: '#35b7ff', desc: 'Azul vs Rojo con aliados IA. Gana quien llegue antes.'},
   lab:      {name: 'Laboratorio', col: '#ff9d4a', desc: 'Prueba cualquier nave y su poder en un campo de pruebas.'},
   oleadas:  {name: 'Oleadas', col: '#4ff0a8', desc: 'Resiste olas cada vez más duras. Jefe cada 5 olas.'},
 };
 MODES.tutorial = {name: 'Tutorial', col: '#7dff9a', desc: ''};
-const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo', 'oleadas', 'lab'];
+const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo', 'oleadas', 'equipos', 'lab'];
 // ---- v19: estadísticas y logros ----
 const loadJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(e){ return {}; } };
 const saveJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
@@ -86,6 +88,7 @@ const ACH = [
   {id: 'jefes', name: 'Cazador de jefes', desc: 'Gana el modo Cacería de jefes.'},
   {id: 'reloj', name: 'A tiempo', desc: 'Aguanta los 5 minutos de Contrarreloj.'},
   {id: 'ultimo', name: 'Último en pie', desc: 'Gana el modo Último en pie.'},
+  {id: 'equipos', name: 'Trabajo en equipo', desc: 'Gana una partida del modo Equipos.', rew: 120},
   {id: 'oleada10', name: 'Superviviente', desc: 'Llega a la oleada 10 en el modo Oleadas.', rew: 150},
   {id: 'tres', name: 'Perfecto', desc: 'Consigue 3 estrellas en un modo.'},
   {id: 'maestro', name: 'Domador de IA', desc: 'Elimina a 5 rivales Maestro.', prog: () => [lstats.kmaestro || 0, 5]},
@@ -216,9 +219,13 @@ function feed(txt, mine){ killFeed.push({txt, mine, t: performance.now()}); if (
 let achPage = 0;
 let menuPage = 'main';
 const shapeTarget = () => Math.round(90 * (WORLD/3000) ** 2);
+const teamN = () => Math.max(3, Math.round(DIFFS[diffId].bots * SIZES[sizeId].bots / 2));
+const teamBase = tm => tm === 'a' ? {x: WORLD*.13, y: WORLD*.87} : {x: WORLD*.87, y: WORLD*.13};
+const TEAM_COL = {a: '#35b7ff', b: '#ff5f6d'};
+const friend = (a, b) => !!(a && b && a.tm && a.tm === b.tm);
 const botTarget = () => {
   const n = Math.round(DIFFS[diffId].bots * SIZES[sizeId].bots);
-  return run.mode === 'tutorial' || run.mode === 'lab' ? 0 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'oleadas' ? 0 : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
+  return run.mode === 'tutorial' || run.mode === 'lab' ? 0 : run.mode === 'equipos' ? teamN()*2 - 1 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'oleadas' ? 0 : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
 };
 function setSize(id){ sizeId = id; WORLD = SIZES[id].w; try { localStorage.setItem('ns_size', id); } catch(e){} rebuildWorld(); }
 let diffId = (() => { try { const d = localStorage.getItem('ns_diff'); return DIFFS[d] ? d : 'normal'; } catch(e){ return 'normal'; } })();
@@ -370,9 +377,12 @@ function startGame(mode = modeId){
   if (mode === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
   if (mode === 'jefes') boostPlayer(7);
   if (mode === 'oleadas') boostPlayer(5);
+  player.tm = mode === 'equipos' ? 'a' : undefined;
+  if (mode === 'equipos'){ boostPlayer(4); run.tk = {a: 0, b: 0}; run.tkTarget = Math.round(30*Math.sqrt(WORLD/3000)/5)*5; run.rez = 0; }
   if (mode === 'lab') WORLD = SIZES[SIZE_IDS[0]].w;
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
-  relocateAll(); while (enemies.length < botTarget()) spawnEnemy();
+  relocateAll(); if (mode === 'equipos'){ const B = teamBase('a'); const p = freeNear(B.x, B.y, 40); player.x = p.x; player.y = p.y; }
+  while (enemies.length < botTarget()) spawnEnemy();
   if (mode === 'lab') labInit();
   state = mode === 'lab' ? 'labpick' : 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
 }
@@ -461,6 +471,7 @@ cv.addEventListener('touchmove', e => { if (state === 'labpick' && labTouch){ co
 cv.addEventListener('touchend', e => { if (state === 'labpick' && labTouch && labTouch.moved < 10){ const t = e.changedTouches[0], b = hitButton(t.clientX, t.clientY); if (b && b.lab) b.fn(); } if (state === 'labpick' && labTouch && !e.touches.length) labTouch = null; }, {passive: true});
 function startTutorial(){ startGame('tutorial'); }
 function rebuildWorld(){ buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape(); }
+function freeNear(x, y, r){ for (let k = 0; k < 40; k++){ const px = Math.max(80, Math.min(WORLD-80, x + rand(-260, 260))), py = Math.max(80, Math.min(WORLD-80, y + rand(-260, 260))); if (!blockedAt(px, py, r)) return {x: px, y: py}; } return freeSpot(r); }
 function relocateAll(){
   player.x = WORLD/2; player.y = WORLD/2; player.vx = player.vy = 0;
 }
@@ -806,6 +817,7 @@ function spawnEnemy(){
     up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}, color: colors[(Math.random()*colors.length)|0], name: names[(Math.random()*names.length)|0],
     cls:'base', slow:0, frenzy:0, aim:{x:0,y:0,active:false}, team:'e'+Math.random(), target:null, wander: rand(0,6.28), think:0};
   const lv = Math.max(1, Math.min(24, player.level - 2 + DIFFS[diffId].lv + (Math.random()*5|0))); for (let i=1;i<lv;i++){ gainXp(e, xpNeed(e.level)); }
+  if (run.mode === 'equipos'){ const na = enemies.filter(o => o.tm === 'a').length; e.tm = na < teamN() - 1 ? 'a' : 'b'; e.color = TEAM_COL[e.tm]; const p = freeNear(teamBase(e.tm).x, teamBase(e.tm).y, 40); e.x = p.x; e.y = p.y; }
   enemies.push(e);
 }
 for (let i = 0; i < 7; i++) spawnEnemy();
@@ -870,8 +882,8 @@ function allTargets(owner){
   out = [];
   if (owner && owner.boss){ if (!player.dead) out.push(player); for (const e of enemies) out.push(e); }
   else {
-    if (!player.dead && owner !== player) out.push(player);
-    for (const e of enemies) if (e !== owner) out.push(e);
+    if (!player.dead && owner !== player && !friend(owner, player)) out.push(player);
+    for (const e of enemies) if (e !== owner && !friend(owner, e)) out.push(e);
     for (const B of bosses) if (B !== owner) out.push(B);
     for (const sh of shapes) out.push(sh);
   }
@@ -1028,7 +1040,7 @@ function aiStep(e){
   if (e.think <= 0){
     e.think = A.think + ((Math.random()*4)|0);
     let best = null, bd = 760, threat = null, td = 520;
-    const others = [player, ...enemies.filter(o => o !== e)].filter(o => !o.dead);
+    const others = [player, ...enemies.filter(o => o !== e)].filter(o => !o.dead && !friend(e, o));
     const cands = [...shapes.filter(s => !s.crasher || Math.hypot(s.x-e.x, s.y-e.y) < 380), ...others, ...(e.level >= (A.smart > .6 ? 10 : 12) ? bosses : [])];
     for (const c of cands){
       const dist = Math.hypot(c.x-e.x, c.y-e.y), tank = !c.sides;
@@ -1042,7 +1054,7 @@ function aiStep(e){
       if (dist < td && danger){ td = dist; threat = c; }
     }
     e.target = best; e.threat = threat; e.aimBias = rand(-A.err, A.err); e.strafe = A.smart > .5 && Math.random() < .5 ? -1 : 1;
-    if (!best) e.wander += rand(-1,1);
+    if (!best){ if (run.mode === 'equipos'){ const B = teamBase(e.tm === 'a' ? 'b' : 'a'); e.wander = Math.atan2(B.y - e.y, B.x - e.x) + rand(-.5, .5); } else e.wander += rand(-1,1); }
     e.seek = null;
     if (A.pick > 0){ let bp = null, bdist = (e.hp < e.maxHp*.7 ? 650 : 300) * A.pick;
       for (const p of pickups){ if (p.life <= 0 || (p.type === 'heal' && e.hp > e.maxHp*.8)) continue; const dd = Math.hypot(p.x - e.x, p.y - e.y); if (dd < bdist){ bdist = dd; bp = p; } }
@@ -1113,6 +1125,7 @@ function killTank(t, killer){
   if (run.mode !== 'tutorial' && run.mode !== 'lab') feed(killer && killer !== t ? (killer.name || '?') + ' eliminó a ' + t.name : t.name + ' cayó', killer === player || t === player);
   boom(t.x, t.y, t.color, 30); wreck(t.x, t.y, t.color, 12, t.r*.5); if (killer === player || t === player) fxBurst(t.x, t.y, t.color); ring(t.x, t.y, t.color, 130, 6); sfx('boom', t === player ? 1 : .7); addShake(t === player ? 20 : 8);
   if (killer) gainXp(killer, 30 + t.level * 20);
+  if (run.mode === 'equipos' && run.tk && t.tm){ const kt = killer && killer.tm && killer !== t ? killer.tm : (t.tm === 'a' ? 'b' : 'a'); if (kt !== t.tm) run.tk[kt]++; if (t === player) run.rez = 0; }
   if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y);
@@ -1146,7 +1159,7 @@ function stepBullets(){
       b.vx *= .985; b.vy *= .985; b.spinA = (b.spinA || 0) + .12;
       for (const sh of shapes){ const dx = b.x-sh.x, dy = b.y-sh.y, d = Math.hypot(dx,dy); if (d < b.R && d > 4){ const f = b.pull * (1 - d/b.R) * 2.2; sh.vx += dx/d*f; sh.vy += dy/d*f; if (b.spin){ sh.vx += -dy/d*f*.6; sh.vy += dx/d*f*.6; } if (d < 40) sh.hp -= .4; } }
       for (const t of [player, ...enemies, ...bosses]){
-        if (t === b.owner || t.dead) continue;
+        if (t === b.owner || t.dead || friend(b.owner, t)) continue;
         const dx = b.x-t.x, dy = b.y-t.y, d = Math.hypot(dx,dy);
         if (d < b.R && d > 4){ const f = b.pull * (1 - d/b.R) * (t.boss ? .15 : 1); t.vx = (t.vx||0) + dx/d*f*.9; t.vy = (t.vy||0) + dy/d*f*.9; if (b.spin){ t.vx += -dy/d*f*.5; t.vy += dx/d*f*.5; } }
       }
@@ -1173,7 +1186,7 @@ function stepBullets(){
     }
     if (b.life <= 0) continue;
     for (const t of [player, ...enemies, ...bosses]){
-      if (t === b.owner || t.dead || (b.owner && b.owner.boss && t.boss)) continue;
+      if (t === b.owner || t.dead || friend(b.owner, t) || (b.owner && b.owner.boss && t.boss)) continue;
       if (b.hits && b.hits.has(t)) continue;
       if (Math.hypot(b.x-t.x, b.y-t.y) < t.r + b.r){
         if (t.shield > 0){ b.life = 0; ring(b.x, b.y, '#4fd8ff', 24, 2); sfx('hit', .5); break; }
@@ -1367,12 +1380,23 @@ function waveStep(){
     }
   } else if (--run.wcd <= 0) startWave();
 }
+function teamStep(){
+  const T = run.tk, tg = run.tkTarget;
+  if (player.dead){
+    if (!run.rez) run.rez = 240; else if (--run.rez <= 0){
+      const p = freeNear(teamBase('a').x, teamBase('a').y, 40); Object.assign(player, {dead: false, hp: player.maxHp, es: undefined, esT: 0, shield: 260, x: p.x, y: p.y, vx: 0, vy: 0, abilCd: 0}); run.rez = 0;
+      ring(p.x, p.y, TEAM_COL.a, 200, 8); sfx('level', .8);
+    }
+  }
+  if (T.a >= tg) finishRun(true); else if (T.b >= tg) finishRun(false);
+}
 function modeStep(){
   if (run.over || state !== 'play') return;
   run.t++;
   const m = run.mode; if (m === 'infinito') return;
   if (m === 'tutorial'){ tutStep(); return; }
   if (m === 'lab'){ labStep(); return; }
+  if (m === 'equipos'){ teamStep(); return; }
   if (player.dead){ if (!run.endAt) run.endAt = 90; else if (--run.endAt <= 0) finishRun(false); return; }
   if (m === 'oleadas'){ waveStep(); return; }
   if (m === 'reloj'){ if (run.t >= MODES.reloj.dur) finishRun(true); }
@@ -1415,6 +1439,10 @@ function finishRun(win){
     stars = sc >= th[2] ? 3 : sc >= th[1] ? 2 : sc >= th[0] ? 1 : 0; win = !pl.dead;
     title = win ? '¡TIEMPO!' : 'ELIMINADO'; sub = win ? 'Has resistido los 5 minutos' : 'Caíste antes de que acabara el tiempo';
     if (sc > (records.reloj || 0)){ records.reloj = sc; isNew = true; }
+  } else if (m === 'equipos'){
+    const d = run.tk.a - run.tk.b; win = run.tk.a >= run.tkTarget; stars = win ? 1 + (d >= 10 ? 1 : 0) + (pl.kills >= 8 ? 1 : 0) : 0;
+    title = win ? '¡VICTORIA DEL EQUIPO AZUL!' : 'DERROTA'; sub = 'Azul ' + run.tk.a + ' · Rojo ' + run.tk.b + ' · tus bajas ' + pl.kills;
+    if (win){ unlock('equipos'); if (!records.equipos || run.t < records.equipos){ records.equipos = run.t; isNew = true; } }
   } else if (m === 'oleadas'){
     const wv = Math.max(0, run.wave - (run.wstate === 'fight' ? 1 : 0)); win = wv >= 10; stars = wv >= 15 ? 3 : wv >= 10 ? 2 : wv >= 5 ? 1 : 0;
     title = wv >= 15 ? '¡LEYENDA!' : 'FIN DE LA RESISTENCIA'; sub = 'Oleadas superadas: ' + wv; run.wavesDone = wv;
@@ -1474,7 +1502,7 @@ function mineStep(){
   }
 }
 function updateEvents(){
-  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas' || run.mode === 'lab') return;
+  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas' || run.mode === 'lab' || run.mode === 'equipos') return;
   if (!activeEvent){
     if (--eventTimer <= 0){
       const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && bosses.length));
@@ -1531,7 +1559,7 @@ function update(){
   _targetCache.clear();
   stepFx();
   if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
-  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
+  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'equipos' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
   updateEvents(); shieldStep();
   trailStep();
   for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < botTarget()) spawnEnemy(); } }
@@ -1964,9 +1992,10 @@ function draw(){
   } else if (run.mode !== 'infinito'){
     const M = MODES[run.mode], pw2 = 214, px2 = narrowHud ? 8 : W/2 - pw2/2, py2 = narrowHud ? (T ? 60 : 84) : 12;
     panel(px2, py2, pw2, 28, 10, M.col + '99'); ctx.fillStyle = M.col; ctx.beginPath(); ctx.arc(px2 + 14, py2 + 14, 4, 0, 7); ctx.fill();
-    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO', oleadas: 'OLEADAS', lab: 'LAB'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
+    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO', oleadas: 'OLEADAS', lab: 'LAB', equipos: 'EQUIPOS'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
     let v = '', vc = '#fff';
     if (run.mode === 'reloj'){ const left = Math.max(0, M.dur - run.t); v = fmtTime(left + 59); vc = left < 60*30 ? (Math.floor(run.t/15)%2 ? '#ff5f6d' : '#fff') : '#ffd84a'; }
+    else if (run.mode === 'equipos'){ v = ''; ctx.font = 'bold 14px system-ui'; label(run.tk.a, px2 + pw2 - 92, py2 + 20, 'bold 15px system-ui', TEAM_COL.a, 'right', 0); label('/' + run.tkTarget, px2 + pw2 - 90, py2 + 20, '10px system-ui', '#8d9ab4', 'left', 0); label(run.tk.b, px2 + pw2 - 38, py2 + 20, 'bold 15px system-ui', TEAM_COL.b, 'right', 0); label('/' + run.tkTarget, px2 + pw2 - 36, py2 + 20, '10px system-ui', '#8d9ab4', 'left', 0); }
     else if (run.mode === 'lab'){ v = CLASSES[player.cls].name; vc = '#ff9d4a'; }
     else if (run.mode === 'oleadas'){ v = run.wstate === 'rest' ? 'DESCANSO ' + Math.ceil(run.wcd/60) + 's' : run.wave ? 'OLA ' + run.wave + ' · ' + waveLeft() : 'PREPARADO'; vc = run.wstate === 'rest' ? '#4ff0a8' : '#ffd84a'; }
     else if (run.mode === 'jefes'){ v = bosses.length ? 'JEFE ' + Math.min(run.bossesDone + 1, 5) + '/5' : run.bossesDone >= 5 ? '¡TODOS!' : 'JEFE ' + (run.bossesDone + 1) + ' EN ' + Math.ceil(run.bossCd/60) + 's'; vc = '#ff8f9a'; }
@@ -1974,6 +2003,7 @@ function draw(){
     label(v, px2 + pw2 - 10, py2 + 20, 'bold 14px system-ui', vc, 'right', 0);
   }
   if (run.mode === 'lab') drawLabPanel();
+  if (run.mode === 'equipos' && player.dead && run.rez > 0){ label('TU NAVE FUE DESTRUIDA', W/2, H*.34, 'bold 26px system-ui', '#ff8f9a', 'center'); label('Reapareces en ' + Math.ceil(run.rez/60) + 's en la base azul', W/2, H*.34 + 28, '15px system-ui', '#d0d8ea', 'center'); }
   // ---- evento activo ----
   if (activeEvent){
     const ev = activeEvent, by = (bosses[0] ? 46 : 14) + topOff, bw = Math.min(300, W - 380 > 200 ? 300 : 220), left = W/2 - bw/2, k = 1 - ev.t/ev.dur;
@@ -2019,7 +2049,7 @@ function draw(){
     ctx.fillStyle = 'rgba(255,120,40,.7)'; for (const l of lavas){ ctx.beginPath(); ctx.arc(mx + l.x/WORLD*m, my + l.y/WORLD*m, Math.max(2, l.r/WORLD*m), 0, 7); ctx.fill(); }
     if (activeEvent && activeEvent.kind === 'colapso'){ ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx + activeEvent.cx/WORLD*m, my + activeEvent.cy/WORLD*m, activeEvent.R/WORLD*m, 0, 7); ctx.stroke(); }
     for (const B of bosses){ ctx.fillStyle = B.color; ctx.beginPath(); ctx.arc(mx + B.x/WORLD*m, my + B.y/WORLD*m, 5, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }
-    for (const e of enemies){ ctx.fillStyle = e.color; ctx.beginPath(); ctx.arc(mx + e.x/WORLD*m, my + e.y/WORLD*m, 2.2, 0, 7); ctx.fill(); }
+    for (const e of enemies){ ctx.fillStyle = e.tm ? TEAM_COL[e.tm] : e.color; ctx.beginPath(); ctx.arc(mx + e.x/WORLD*m, my + e.y/WORLD*m, 2.2, 0, 7); ctx.fill(); }
     const vw = W/zoom/WORLD*m, vh = H/zoom/WORLD*m; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.strokeRect(mx + pl.x/WORLD*m - vw/2, my + pl.y/WORLD*m - vh/2, vw, vh);
     ctx.fillStyle = paintCol(); ctx.beginPath(); ctx.arc(mx + pl.x/WORLD*m, my + pl.y/WORLD*m, 3.5, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.restore();
@@ -2408,9 +2438,10 @@ function drawTank(t){
     const hf = Math.max(0, t.hp / t.maxHp); rr(t.x - 28, t.y + R + 10, 56, 7, 3.5); ctx.fillStyle = 'rgba(0,0,10,.6)'; ctx.fill();
     if (hf > .02){ rr(t.x - 28, t.y + R + 10, Math.max(7, 56*hf), 7, 3.5); ctx.fillStyle = hf > .5 ? '#7dff9a' : hf > .25 ? '#ffc93d' : '#ff5f6d'; ctx.fill(); }
   }
+  if (t.tm){ ctx.save(); ctx.strokeStyle = TEAM_COL[t.tm]; ctx.globalAlpha = .7; ctx.lineWidth = 2.5; ctx.setLineDash([7, 7]); ctx.lineDashOffset = -performance.now()/50; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 17, 0, 7); ctx.stroke(); ctx.restore(); }
   if (t.es > 0 && !(t.shield > 0) && !t.dummy){ const mx = esMaxOf(t), k = t.es/mx, hit = (t.esHit || 0)/12; ctx.save(); ctx.strokeStyle = 'rgba(110,225,255,' + (.14 + .22*k + .6*hit) + ')'; ctx.fillStyle = 'rgba(79,216,255,' + (.03 + .1*hit) + ')'; ctx.lineWidth = 1.5 + 2.5*hit; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
   if (t.shield > 0){ ctx.save(); ctx.globalAlpha = t.shield < 60 && Math.floor(t.shield/6)%2 ? .25 : .55; ctx.strokeStyle = '#4fd8ff'; ctx.fillStyle = 'rgba(79,216,255,.12)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 12, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
-  ctx.fillStyle = t === player ? '#9fe8ff' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText((t === player && badgeSym() ? badgeSym() + ' ' : '') + t.name, t.x, t.y - t.r - 10); ctx.textAlign = 'left';
+  ctx.fillStyle = t.tm ? TEAM_COL[t.tm] : t === player ? '#9fe8ff' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText((t === player && badgeSym() ? badgeSym() + ' ' : '') + t.name, t.x, t.y - t.r - 10); ctx.textAlign = 'left';
 }
 
 function drawTankIcon(x, y, rad, cls, body){
@@ -2560,7 +2591,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v33', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v34', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2614,6 +2645,7 @@ function modeIcon(id, x, y, r, col){
   ctx.save(); ctx.translate(x, y); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round'; 
   if (id === 'infinito'){ ctx.beginPath(); for (let i = 0; i <= 48; i++){ const a = i/48*6.2832; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a)*r*1.35, Math.sin(a)*Math.cos(a)*r*1.25); } ctx.stroke(); }
   else if (id === 'reloj'){ ctx.beginPath(); ctx.arc(0, 1, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 1); ctx.lineTo(0, -r*.6); ctx.moveTo(0, 1); ctx.lineTo(r*.5, r*.25); ctx.moveTo(-r*.3, -r - 4); ctx.lineTo(r*.3, -r - 4); ctx.stroke(); }
+  else if (id === 'equipos'){ for (const [sx, c] of [[-1, '#35b7ff'], [1, '#ff5f6d']]){ ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(sx*r*.55, -r*.35, r*.32, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(sx*r*.55, r*.75, r*.62, Math.PI*1.1, Math.PI*1.9); ctx.stroke(); } }
   else if (id === 'lab'){ ctx.beginPath(); ctx.moveTo(-r*.35, -r); ctx.lineTo(-r*.35, -r*.2); ctx.lineTo(-r, r*.8); ctx.lineTo(r, r*.8); ctx.lineTo(r*.35, -r*.2); ctx.lineTo(r*.35, -r); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r*.5, -r); ctx.lineTo(r*.5, -r); ctx.moveTo(-r*.6, r*.35); ctx.lineTo(r*.6, r*.35); ctx.stroke(); }
   else if (id === 'oleadas'){ for (let k = 0; k < 3; k++){ ctx.beginPath(); for (let i = 0; i <= 16; i++){ const x = -r*1.2 + i/16*r*2.4; ctx[i ? 'lineTo' : 'moveTo'](x, (k - 1)*r*.65 + Math.sin(i/16*12.5 + k)*r*.22); } ctx.stroke(); } }
   else if (id === 'jefes'){ ctx.beginPath(); ctx.moveTo(-r, r*.7); ctx.lineTo(-r, -r*.6); ctx.lineTo(-r*.5, -r*.05); ctx.lineTo(0, -r*.9); ctx.lineTo(r*.5, -r*.05); ctx.lineTo(r, -r*.6); ctx.lineTo(r, r*.7); ctx.closePath(); ctx.globalAlpha = .22; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); }
@@ -2704,7 +2736,7 @@ function menuWide(){
   let y = Math.max(22, H*.05);
   nameField(rx, y, rw - 108, 48); btn(rx + rw - 100, y, 100, 48, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 13, r: 12}); y += 48 + 22;
   label('MODO DE JUEGO', rx + 2, y, 'bold 11px system-ui', UI.dimmer, 'left', 0); y += 10;
-  const rh = Math.max(46, Math.min(76, (H - y - 268)/5 - 8));
+  const rh = Math.max(40, Math.min(76, (H - y - 268)/7 - 8));
   MODE_IDS.forEach(id => { modeRow(id, rx, y, rw, rh); y += rh + 8; });
   btn(rx, y, rw, 42, 'Personalizar · ' + MAP.name + ' · ' + SIZES[sizeId].name + ' · ' + DIFFS[diffId].name + ' · IA ' + AIS[aiId].name + '  ›', () => { menuPage = 'setup'; }, {primary: false, font: 12, r: 12}); y += 42 + 12;
   btn(rx, y, rw, 64, 'JUGAR', () => startGame(), {font: 28, r: 16, pulse: true}); y += 64 + 12;
@@ -2797,7 +2829,7 @@ function menuScreen(cx, small){
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
-    const row = W >= 620, gap = 10, cw = row ? Math.min(158, (W - 24 - gap*4)/5) : Math.min(170, (W - 24 - gap)/2), cmp = small || (!row && H < 900), ch = cmp ? 74 : 152, cols = row ? 5 : 2, rowsN = row ? 1 : 3, x0 = cx - (cols*cw + (cols - 1)*gap)/2;
+    const row = W >= 620, gap = 10, cw = row ? Math.min(158, (W - 24 - gap*3)/4) : Math.min(170, (W - 24 - gap)/2), cmp = small || (!row && H < 900), ch = cmp ? 74 : 152, cols = row ? 4 : 2, rowsN = row ? 2 : 4, x0 = cx - (cols*cw + (cols - 1)*gap)/2;
     MODE_IDS.forEach((id, i) => modeCard(id, x0 + (i%cols)*(cw + gap), y + Math.floor(i/cols)*(ch + gap), cw, ch, cmp));
     y += rowsN*ch + (rowsN - 1)*gap + (cmp ? 10 : 16);
     const chipW = Math.min(W - 24, 470);
