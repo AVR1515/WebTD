@@ -24,10 +24,10 @@ Hecho: Oleadas (v30), Laboratorio (v31), eventos minas/agujero negro/mercader + 
 - v33 Segunda pasada de equilibrio (clases débiles: Égida, Halo, Octeto, Rampart) + dificultad adaptativa.
 Criterio: tabla de victorias de clases entre 30 % y 70 %.
 
-## Fase 4 — Interfaz, accesibilidad y control (v34–v36)
-- v34 Árbol de evolución rediseñado para pantallas pequeñas; estadísticas por clase/modo; historial de récords.
+## Fase 4 — Interfaz, accesibilidad y control ✅ (v41–v43)
+- Árbol ajustado a móviles + historial de récords ✅ (v43)
 - v35 Rebindeo de teclas y soporte de mando (gamepad). ✅ HECHO (v41)
-- v36 Accesibilidad: modo daltónico, tamaño de texto, desactivar temblor; repetición de la última partida.
+- Accesibilidad: modo daltónico, tamaño de texto, sin temblor ni destellos ✅ (v42). Pendiente: repetición de la última partida (el juego no es determinista).
 
 ## Fase 5 — Sonido (v37–v38)
 - v37 Música por modo y por jefe.
