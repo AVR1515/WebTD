@@ -90,7 +90,7 @@ NET.remoteStep = e => {
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= .85;
   for (const k of ['shield', 'rapid', 'xpBoost', 'abilCd', 'slow', 'frenzy']) if (e[k] > 0) e[k]--;
-  const len = Math.hypot(i.ax, i.ay) || 1, pw = i.pw || (len > 0 && (i.ax || i.ay) ? 1 : 0), slowM = e.slow > 0 ? .45 : 1, accM = (1 - MAP.friction) / .08;
+  const len = Math.hypot(i.ax, i.ay) || 1, pw = i.pw || (len > 0 && (i.ax || i.ay) ? 1 : 0), slowM = e.frozen > 0 ? .06 : e.slow > 0 ? .45 : 1, accM = (1 - MAP.friction) / .08;
   e.vx += i.ax / len * d.acc * slowM * accM * pw; e.vy += i.ay / len * d.acc * slowM * accM * pw; e.vx *= MAP.friction; e.vy *= MAP.friction;
   e.x = Math.max(e.r, Math.min(WORLD - e.r, e.x + e.vx)); e.y = Math.max(e.r, Math.min(WORLD - e.r, e.y + e.vy)); resolveObstacles(e);
   e.angle = i.ang; e.aim = {x: e.x + Math.cos(i.ang) * 420, y: e.y + Math.sin(i.ang) * 420, active: i.fire};
@@ -167,7 +167,7 @@ NET.clientUpdate = () => {
   if (moveStick.id !== null){ const v = stickVec(moveStick); if (v.m > .12){ mx = v.x; my = v.y; power = v.m; } }
   const len = Math.hypot(mx, my) || 1, cx = W / 2, cy = H / 2; let fire = false;
   if (!player.dead){
-    const _a = derived(player).acc * (player.slow > 0 ? .45 : 1) * ((1 - MAP.friction) / .08); player.vx += mx / len * _a * power; player.vy += my / len * _a * power;
+    const _a = derived(player).acc * (player.frozen > 0 ? .06 : player.slow > 0 ? .45 : 1) * ((1 - MAP.friction) / .08); player.vx += mx / len * _a * power; player.vy += my / len * _a * power;
     player.vx *= MAP.friction; player.vy *= MAP.friction;
     player.x = Math.max(player.r, Math.min(WORLD - player.r, player.x + player.vx)); player.y = Math.max(player.r, Math.min(WORLD - player.r, player.y + player.vy)); resolveObstacles(player);
     if (aimStick.id !== null){ const v = stickVec(aimStick); if (v.m > .15){ player.angle = Math.atan2(v.y, v.x); fire = true; } }

@@ -1,4 +1,5 @@
-// Neon Siege - v56: equipos online (azul contra rojo, aparición en base, fin de partida compartido).
+// Neon Siege - v57: 4 poderes nuevos (Glacial, Espinas, Marcador, Impacto) y reequilibrio.
+// v56: equipos online (azul contra rojo, aparición en base, fin de partida compartido).
 // v55: candado sobre rivales cuya nave aún no tienes.
 // v54: naves bloqueadas (se desbloquean derrotándolas), nave elegida en el lobby, color propio por nave.
 // v53: cascos propios para los 6 poderes nuevos, equilibrio (BAL aplicado de verdad), IA con distancia preferida.
@@ -199,7 +200,7 @@ function unlockShip(k){
 const SHIP_COL = {base:'#19c6ff', duo:'#4fd8ff', octo:'#3b82f6', fulgor:'#b7f0ff', vampiro:'#e11d48', bumeran:'#2dd4bf',
   sniper:'#ffd84a', rail:'#f59e0b', espejo:'#e5e7eb', sombra:'#8b5cf6', burst:'#ff8fe0', tempest:'#f472b6', titan:'#fb7185', horizonte:'#c084fc',
   bastion:'#7dff9a', artillera:'#22c55e', inferno:'#ff6a1a', minador:'#a3e635', colmena:'#ffa94d', rapaces:'#ef8a17', halo:'#fde68a',
-  arsenal:'#ff5f6d', cascada:'#dc2626', laser:'#ff3d9a'};
+  arsenal:'#ff5f6d', cascada:'#dc2626', laser:'#ff3d9a', glacial:'#d6f1ff', espinas:'#0ea5a4', marcador:'#e879f9', impacto:'#94a3b8'};
 const shipCol = k => SHIP_COL[k || 'base'] || branchCol(k) || '#19c6ff';
 const paintCol = cls => prof.eq.paint === 'cian' ? shipCol(cls || (state === 'menu' ? selShip : player.cls)) : cosmItem('paint', prof.eq.paint).col;
 const badgeSym = () => cosmItem('badge', prof.eq.badge).sym || '';
@@ -491,7 +492,7 @@ function labClear(){ enemies.length = 0; bosses.length = 0; bullets.length = 0; 
 function labRival(){ spawnEnemy(); const e = enemies[enemies.length-1], a = rand(0, PI2); e.x = Math.max(80, Math.min(WORLD-80, player.x + Math.cos(a)*520)); e.y = Math.max(80, Math.min(WORLD-80, player.y + Math.sin(a)*520)); if (blockedAt(e.x, e.y, 40)){ const p = freeSpot(40); e.x = p.x; e.y = p.y; } e.cls = labList()[(Math.random()*labList().length)|0]; e.hp = e.maxHp = 600; }
 function labBoss(){ if (bosses.length) return; spawnBoss(JEFES_ORDER[labBossI++ % JEFES_ORDER.length]); }
 function labShapes(){ for (let i = 0; i < 14; i++) spawnShape(); }
-const POWER = {"duo": "Doble cañón: más cadencia que el básico.", "sniper": "Disparo rápido y certero de largo alcance.", "burst": "Abanico corto de tres balas.", "bastion": "Casco blindado y lento, mucha vida.", "colmena": "Lanza un enjambre de drones que persiguen.", "arsenal": "Misiles teledirigidos.", "octo": "Dispara en todas direcciones a la vez (8 cañones).", "fulgor": "Rayos que saltan entre enemigos y descargas eléctricas automáticas.", "rail": "Bala perforante que atraviesa varios enemigos.", "espejo": "Balas que rebotan en los bordes y ganan daño.", "tempest": "Escopeta: abanico de 9 balas.", "titan": "Proyectil enorme y lento de gran daño.", "horizonte": "Singularidad que atrae y luego implosiona.", "artillera": "Torretas automáticas de largo alcance.", "rapaces": "Drones kamikaze que se lanzan en picado.", "halo": "Drones guardianes que orbitan y bloquean balas.", "cascada": "Misiles que se dividen en submuniciones.", "vampiro": "Sus balas le devuelven vida.", "bumeran": "Proyectil perforante que regresa a la nave.", "sombra": "Sigilo tras 1,3 s quieta; el primer disparo hace x2,4.", "inferno": "Lanzallamas corto que incendia.", "minador": "Siembra minas que explotan al acercarse.", "laser": "Rayo continuo que atraviesa todo en su línea."};
+const POWER = {"duo": "Doble cañón: más cadencia que el básico.", "sniper": "Disparo rápido y certero de largo alcance.", "burst": "Abanico corto de tres balas.", "bastion": "Casco blindado y lento, mucha vida.", "colmena": "Lanza un enjambre de drones que persiguen.", "arsenal": "Misiles teledirigidos.", "octo": "Dispara en todas direcciones a la vez (8 cañones).", "fulgor": "Rayos que saltan entre enemigos y descargas eléctricas automáticas.", "rail": "Bala perforante que atraviesa varios enemigos.", "espejo": "Balas que rebotan en los bordes y ganan daño.", "tempest": "Escopeta: abanico de 9 balas.", "titan": "Proyectil enorme y lento de gran daño.", "horizonte": "Singularidad que atrae y luego implosiona.", "artillera": "Torretas automáticas de largo alcance.", "rapaces": "Drones kamikaze que se lanzan en picado.", "halo": "Drones guardianes que orbitan y bloquean balas.", "cascada": "Misiles que se dividen en submuniciones.", "vampiro": "Sus balas le devuelven vida.", "bumeran": "Proyectil perforante que regresa a la nave.", "sombra": "Sigilo tras 1,3 s quieta; el primer disparo hace x2,4.", "inferno": "Lanzallamas corto que incendia.", "minador": "Siembra minas que explotan al acercarse.", "glacial": "Cuatro impactos congelan al rival; antes lo ralentizan.", "espinas": "Casco con púas: devuelve parte del daño que recibe.", "marcador": "Marca al rival: recibe +35 % de daño de todas las balas.", "impacto": "Proyectil pesado que empuja con fuerza al rival.", "laser": "Rayo continuo que atraviesa todo en su línea."};
 const ABIL_INFO = {dash: 'Impulso hacia delante con escudo breve', focus: 'Cadencia de disparo muy alta unos segundos', pulse: 'Onda que daña y repele a los cercanos y borra balas', bulwark: 'Escudo grueso temporal', frenzy: 'Frenesí: tus drones/proyectiles aceleran', barrage: 'Lanza 8 misiles teledirigidos en círculo'};
 function drawLabPanel(){
   if (state !== 'play') return;
@@ -920,16 +921,20 @@ Object.assign(CLASSES, {
   sombra:   {name:'Sombra', rl:2, dm:2.1, sp:1.9, rad:9, cloak:1, hp:.9, barrels:[B(0,62,13)]},
   inferno:  {name:'Inferno', pref:190, rl:.2, dm:.34, sp:.9, rad:13, flame:1, hp:2.1, mv:1.1, pierce:999, barrels:[B(0,30,30)]},
   minador:  {name:'Minador', pref:150, rl:2.1, dm:1.5, sp:.5, rad:12, mine:1, hp:1.3, mv:.9, barrels:[B(0,26,34)]},
+  glacial:  {name:'Glacial', rl:1.0, dm:.85, sp:1.2, rad:10, frost:1, barrels:[B(-9,34,14,.07), B(9,34,14,-.07)]},
+  espinas:  {name:'Espinas', rl:.9, dm:.65, sp:.9, rad:8, thorns:.5, hp:1.8, mv:.9, barrels:[B(0,28,14,-.5), B(0,30,14,0), B(0,28,14,.5)]},
+  marcador: {name:'Marcador', pref:320, rl:1.15, dm:1.15, sp:1.7, rad:9, mark:1, barrels:[B(0,56,12)]},
+  impacto:  {name:'Impacto', rl:1.0, dm:3, sp:1.2, rad:17, hp:1.5, push:1, barrels:[B(0,30,28)]},
   laser:    {name:'Láser', pref:380, rl:.38, dm:.42, sp:1, beam:{len:560}, barrels:[B(0,40,16)]},
 });
 // v52: equilibrio (multiplicador de daño por clase final, medido en duelos 1v1). Se aplica DESPUÉS de definir todas las clases.
-const BAL = {"rail":0.733,"artillera":0.35,"octo":0.957,"tempest":1.065,"titan":0.597,"rapaces":1.036,"halo":1.467,"cascada":0.906,"espejo":1.172,"horizonte":1.937,"fulgor":0.928,"vampiro":1.356,"bumeran":2.083,"sombra":1.25,"inferno":1.0,"minador":1.773,"laser":0.405};
+const BAL = {"rail":0.784,"artillera":0.35,"octo":1.005,"tempest":1.008,"titan":0.565,"rapaces":0.917,"halo":1.389,"cascada":0.887,"espejo":1.038,"horizonte":1.812,"fulgor":0.896,"vampiro":1.3,"bumeran":2.099,"sombra":1.183,"inferno":1.166,"minador":2.121,"laser":0.374,"glacial":0.924,"marcador":1.196};
 for (const k in BAL){ const c = CLASSES[k], f = BAL[k]; if (!c) continue; c.dm *= f; if (c.drone && c.drone.kind !== 'guard'){ c.drone.dmg *= f; c.drone.hp *= f; c.drone.max = Math.max(2, c.drone.max*Math.pow(f, .6)); } else if (c.drone) c.drone.dmg *= f; if (c.turrets) c.turrets.forEach(q => q.dm *= f); if (c.bolt) c.bolt.dm *= f; }
 // árbol de evolución: cada clase -> opciones siguientes. Niveles requeridos por profundidad.
 const NEXT = {
   base:['duo','sniper','burst','bastion','colmena','arsenal'],
-  duo:['octo','fulgor','vampiro','bumeran'], sniper:['rail','espejo','sombra'], burst:['tempest','titan','horizonte'], bastion:['artillera','inferno','minador'],
-  colmena:['rapaces','halo'], arsenal:['cascada','laser'],
+  duo:['octo','fulgor','vampiro','bumeran'], sniper:['rail','espejo','sombra','marcador'], burst:['tempest','titan','horizonte','glacial'], bastion:['artillera','inferno','minador','espinas'],
+  colmena:['rapaces','halo','impacto'], arsenal:['cascada','laser'],
 };
 const TIER_LV = [4, 9, 15];
 const ABIL = {
@@ -1175,7 +1180,7 @@ function useAbility(t = player){
 }
 
 function shoot(t){
-  if (t.cd > 0) return;
+  if (t.cd > 0 || t.frozen > 0) return;
   const d = derived(t), c = CLASSES[t.cls || 'base'];
   t.cd = d.reload * c.rl * (t.rapid > 0 ? .55 : 1); t.recoil = 8; if (t === player) run.shots = (run.shots || 0) + 1;
   { const dist = Math.hypot(t.x-player.x, t.y-player.y), v = t === player ? 1 : Math.max(0, 1 - dist/900) * .6;
@@ -1202,6 +1207,7 @@ function shoot(t){
     if (c.bounce){ b.bounce = c.bounce; b.growth = c.growth || 1; b.life = 150; b.prism = 1; }
     if (c.chain){ b.chain = c.chain.n; b.range = c.chain.range; b.slow = c.chain.slow; b.life = 60; }
     if (c.steal) b.steal = c.steal;
+    if (c.frost){ b.frost = 1; b.life = 70; } if (c.mark) b.mark = 1; if (c.push){ b.push = 1; b.life = 70; } if (c.thorns) b.life = 38;
     if (c.boom){ b.boom = c.boom; b.life = 260; }
     if (c.flame){ b.kind = 'flame'; b.life = 34; b.burn = 1; b.r = c.rad * (.8 + Math.random()*.5); const sp2 = d.spd * c.sp; const a2 = ang + rand(-.16, .16); b.vx = Math.cos(a2)*sp2 + t.vx*.5; b.vy = Math.sin(a2)*sp2 + t.vy*.5; }
     if (c.mine){
@@ -1359,7 +1365,7 @@ function aiStep(e){
   { const ml = Math.hypot(mx, my); if (ml > 1.7){ mx = mx/ml*1.7; my = my/ml*1.7; } }
   if (e.slow > 0) e.slow--; if (e.frenzy > 0) e.frenzy--;
   e.aim.active = !!(e.target && e.target.hp > 0 && Math.hypot(e.target.x-e.x, e.target.y-e.y) < A.engage); if (e.target){ e.aim.x = e.target.x; e.aim.y = e.target.y; }
-  const slowM = e.slow > 0 ? .45 : 1;
+  const slowM = e.frozen > 0 ? .06 : e.slow > 0 ? .45 : 1;
   const accM = (1 - MAP.friction) / .08;
   e.vx += mx*d.acc*0.8*slowM*accM; e.vy += my*d.acc*0.8*slowM*accM; e.vx *= MAP.friction; e.vy *= MAP.friction;
   e.x = Math.max(e.r, Math.min(WORLD-e.r, e.x+e.vx)); e.y = Math.max(e.r, Math.min(WORLD-e.r, e.y+e.vy)); resolveObstacles(e);
@@ -1449,13 +1455,17 @@ function stepBullets(){
       if (b.hits && b.hits.has(t)) continue;
       if (Math.hypot(b.x-t.x, b.y-t.y) < t.r + b.r){
         if (t.shield > 0){ b.life = 0; ring(b.x, b.y, '#4fd8ff', 24, 2); sfx('hit', .5); break; }
-        const bd = b.dmg * (t === player && b.owner && b.owner.boss ? DIFFS[diffId].bossDmg : 1), brem = absorb(t, bd); t.hp -= brem; t.hit = 5;
+        const bd = b.dmg * (t === player && b.owner && b.owner.boss ? DIFFS[diffId].bossDmg : 1) * (t.marked > 0 ? 1.35 : 1), brem = absorb(t, bd); t.hp -= brem; t.hit = 5;
         if (b.kind !== 'flame') sfx('hit'); if (b.kind !== 'flame' || Math.random() < .25) floatText(b.x, b.y - 10, Math.round(b.dmg), brem <= 0 ? '#4fd8ff' : t === player ? '#ff6b6b' : '#fff', t.boss ? 16 : 13);
         if (t === player && brem > 0){ hurtFlash = 1; sfx('hurt'); addShake(5); }
         if (b.chain) chainFrom(t, b);
         if (b.steal && b.owner && b.owner.hp > 0 && brem > 0) b.owner.hp = Math.min(b.owner.maxHp || 100, b.owner.hp + brem*b.steal);
         if (b.burn && brem > 0){ t.burn = 130; t.burnBy = b.owner; }
         if (b.slow && !t.boss) t.slow = 80;
+        if (b.frost && brem > 0 && !t.boss){ t.chill = (t.chill || 0) + 1; t.chillT = 200; t.slow = Math.max(t.slow || 0, 90); if (t.chill >= 4){ t.chill = 0; t.frozen = 70; ring(t.x, t.y, '#d6f1ff', 70, 4); sfx('well', .3); } }
+        if (b.mark && brem > 0) t.marked = 300;
+        if (b.push && !t.boss){ t.vx += b.vx*.35; t.vy += b.vy*.35; }
+        { const tc = CLASSES[t.cls || 'base']; if (tc && tc.thorns && b.owner && b.owner !== t && b.owner.hp > 0 && !b.owner.sides && brem > 0){ hurt(b.owner, brem*tc.thorns, t); ring(b.owner.x, b.owner.y, '#ffd84a', 24, 2); } }
         if (b.pierce > 0){ b.pierce--; (b.hits = b.hits || new Set()).add(t); } else b.life = 0;
         if (t.hp <= 0) killTank(t, b.owner);
         if (b.life <= 0) break;
@@ -1473,6 +1483,7 @@ function powerStep(){
       if (t.burn % 12 === 0 && !(t.shield > 0)){ if (t.sides){ t.hp -= 2.2; t.last = t.burnBy; } else { const dmg = (t.maxHp || 100) * (t.boss ? .004 : .02); const rem = absorb(t, dmg); t.hp -= rem; t.hit = 3; if (t === player && rem > 0) hurtFlash = Math.max(hurtFlash, .25); if (t.hp <= 0){ killTank(t, t.burnBy); continue; } } }
       if (particles.length < MAX_PARTICLES && Math.random() < .5) particles.push({x: t.x + rand(-t.r, t.r)*.6, y: t.y + rand(-t.r, t.r)*.6, vx: rand(-.4, .4), vy: rand(-1.2, -.3), life: .5, color: Math.random() < .5 ? '#ff8a3c' : '#ffd84a'});
     }
+    if (t.marked > 0) t.marked--; if (t.frozen > 0) t.frozen--; if (t.chillT > 0 && --t.chillT <= 0) t.chill = 0;
     if (t.sides || t.boss) continue;
     const c = CLASSES[t.cls || 'base'];
     if (c && c.cloak){ t.quiet = (t.quiet || 0) + 1; t.cloaked = t.quiet > 80; } else t.cloaked = false;
@@ -1868,7 +1879,7 @@ function update(){
   let len = Math.hypot(ax, ay) || 1, power = 1;
   if (pad.on && (pad.lx || pad.ly) && !ax && !ay){ ax = pad.lx; ay = pad.ly; len = Math.hypot(ax, ay) || 1; power = Math.min(1, len); }
   if (moveStick.id !== null){ const v = stickVec(moveStick); if (v.m > .12){ ax = v.x; ay = v.y; len = Math.hypot(ax, ay) || 1; power = v.m; } }
-  const _a = derived(player).acc * (player.slow > 0 ? .45 : 1) * ((1 - MAP.friction) / .08); player.vx += ax/len * _a * power; player.vy += ay/len * _a * power;
+  const _a = derived(player).acc * (player.frozen > 0 ? .06 : player.slow > 0 ? .45 : 1) * ((1 - MAP.friction) / .08); player.vx += ax/len * _a * power; player.vy += ay/len * _a * power;
   player.vx *= MAP.friction; player.vy *= MAP.friction;
   player.x = Math.max(player.r, Math.min(WORLD-player.r, player.x + player.vx));
   player.y = Math.max(player.r, Math.min(WORLD-player.r, player.y + player.vy));
@@ -2642,6 +2653,10 @@ const NS = {
   bumeran: {wings: [[[.95, .12], [.55, 1.0], [.25, 1.0], [.45, .5], [-.2, .35], [-.55, .18]]], fus: FUS(.8, .24, .8, -.75), cock: .25, ck: [.25, .17, .12], eng: [0], ex: -.75, extra: (g, r, c, a, lw) => { _ln(g, r, [[.9, .22], [.5, .9]], 'rgba(255,255,255,.65)', lw); _ln(g, r, [[.9, -.22], [.5, -.9]], 'rgba(255,255,255,.65)', lw); }},
   sombra:  {wings: [[[.75, .08], [-.95, 1.05], [-1.0, .35], [-.6, .12]]], fus: FUS(1.25, .13, .7), cock: .5, ck: [.5, .1, .06], eng: [0], noStripe: 1, extra: (g, r, c, a, lw) => { g.fillStyle = 'rgba(8,10,24,.55)'; g.beginPath(); g.moveTo(.6*r, 0); g.lineTo(-.7*r, .45*r); g.lineTo(-.85*r, 0); g.lineTo(-.7*r, -.45*r); g.closePath(); g.fill(); _ln(g, r, [[.9, 0], [-.8, 0]], a, lw*.5); }},
   inferno: {wings: [WG(-.1, -.8, -.5, .55, .5, .3)], parts: [PD(-.05, .58, 1.2, .2, .8)], fus: FUS(.9, .4, .85), cock: .1, ck: [.1, .2, .16], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { g.fillStyle = '#20141a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.beginPath(); g.arc(.95*r, 0, .2*r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#ff8a3c'; g.beginPath(); g.arc(.95*r, 0, .09*r, 0, 7); g.fill(); g.fillStyle = '#ffd84a'; for (const sy of [-1, 1]){ g.beginPath(); g.arc(-.3*r, sy*.58*r, .07*r, 0, 7); g.fill(); } }},
+  glacial: {wings: [[[.85, .1], [.35, .95], [.15, .55], [-.35, 1.0], [-.55, .2]]], fus: FUS(1.0, .26, .7), cock: .2, ck: [.2, .16, .12], eng: [-.1, .1], extra: (g, r, c, a, lw) => { g.strokeStyle = '#effcff'; g.lineWidth = lw*.7; for (const sy of [-1, 1]){ g.beginPath(); g.moveTo(.35*r, sy*.9*r); g.lineTo(.2*r, sy*.55*r); g.lineTo(-.3*r, sy*.9*r); g.stroke(); } g.fillStyle = '#effcff'; g.beginPath(); g.moveTo(.75*r, 0); g.lineTo(.5*r, .12*r); g.lineTo(.25*r, 0); g.lineTo(.5*r, -.12*r); g.closePath(); g.fill(); }},
+  espinas: {wings: [], fus: ng(8, .62, .6), cock: .1, ck: [.1, .22, .18], eng: [0], ex: -.6, noStripe: 1, extra: (g, r, c, a, lw) => { g.fillStyle = a; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; for (let i = 0; i < 10; i++){ const an = i/10*Math.PI*2 + .15; g.beginPath(); g.moveTo(Math.cos(an - .14)*.6*r, Math.sin(an - .14)*.6*r); g.lineTo(Math.cos(an)*1.12*r, Math.sin(an)*1.12*r); g.lineTo(Math.cos(an + .14)*.6*r, Math.sin(an + .14)*.6*r); g.closePath(); g.fill(); g.stroke(); } }},
+  marcador: {wings: [WG(.1, -.6, -.35, .5, .3, .12)], fus: FUS(1.2, .15, .7), cock: .05, ck: [.05, .14, .1], eng: [0], extra: (g, r, c, a, lw) => { g.strokeStyle = '#ff3b6b'; g.lineWidth = lw*.8; g.beginPath(); g.arc(.1*r, 0, .3*r, 0, 7); g.moveTo(-.35*r, 0); g.lineTo(.55*r, 0); g.moveTo(.1*r, -.45*r); g.lineTo(.1*r, .45*r); g.stroke(); }},
+  impacto: {wings: [WG(-.1, -.9, -.6, .85, .6, .35)], parts: [PD(.4, .5, .6, .24, .8)], fus: FUS(.8, .46, .9), cock: -.1, ck: [-.1, .22, .16], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { g.fillStyle = '#2a3350'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.9; g.beginPath(); g.rect(.78*r, -.5*r, .24*r, 1.0*r); g.fill(); g.stroke(); g.fillStyle = a; g.fillRect(.84*r, -.12*r, .12*r, .24*r); }},
   minador: {wings: [], arms: {n: 6, len: .98, w: .11, a0: .0, tip: .6, tipDot: 1}, fus: ng(10, .56, .56), cock: .15, ck: [.15, .24, .2], eng: [0], ex: -.55, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { g.fillStyle = '#ff3b3b'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.6; g.beginPath(); g.arc(-.05*r, 0, .11*r, 0, 7); g.fill(); g.stroke(); }},
   laser:   {wings: [WG(.25, -.65, -.15, .85, .45, .15)], parts: [PD(.25, .5, 1.1, .13, .9)], fus: FUS(1.1, .17, .75), cock: .0, ck: [0, .15, .1], eng: [-.1, .1], extra: (g, r, c, a, lw) => { g.fillStyle = '#0a1830'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.beginPath(); g.arc(1.05*r, 0, .13*r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#7ee8ff'; g.beginPath(); g.arc(1.07*r, 0, .07*r, 0, 7); g.fill(); _ln(g, r, [[.9, 0], [-.2, 0]], 'rgba(255,60,100,.8)', lw*.6); }},
 };
@@ -2685,6 +2700,11 @@ function bodySprite(color, R, flash, kind = 'dart', tier = 0){
 }
 function barrelPath(bl, y0, w){ ctx.beginPath(); ctx.moveTo(0, y0 - 2); ctx.lineTo(bl*.28, y0 - 2); ctx.lineTo(bl, y0 + w*.1); ctx.lineTo(bl, y0 + w*.9); ctx.lineTo(bl*.28, y0 + w + 2); ctx.lineTo(0, y0 + w + 2); ctx.closePath(); }
 function drawTank(t){
+  drawTank1(t);
+  if (t.marked > 0 && !t.dead){ ctx.save(); ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 2; const q = t.r + 12 + Math.sin(performance.now()/120)*2; ctx.beginPath(); ctx.arc(t.x, t.y, q, 0, 7); ctx.moveTo(t.x - q - 6, t.y); ctx.lineTo(t.x - q + 8, t.y); ctx.moveTo(t.x + q - 8, t.y); ctx.lineTo(t.x + q + 6, t.y); ctx.moveTo(t.x, t.y - q - 6); ctx.lineTo(t.x, t.y - q + 8); ctx.moveTo(t.x, t.y + q - 8); ctx.lineTo(t.x, t.y + q + 6); ctx.stroke(); ctx.restore(); }
+  if (t.frozen > 0 && !t.dead){ ctx.save(); ctx.fillStyle = 'rgba(190,240,255,.38)'; ctx.strokeStyle = '#e6fbff'; ctx.lineWidth = 2.5; ctx.beginPath(); for (let i = 0; i < 6; i++){ const a = i*Math.PI/3 + .5; ctx[i ? 'lineTo' : 'moveTo'](t.x + Math.cos(a)*(t.r + 8), t.y + Math.sin(a)*(t.r + 8)); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+}
+function drawTank1(t){
   if (t.cloaked && !t.dead){ ctx.save(); ctx.globalAlpha = t === player || friend(t, player) ? .45 : .14; drawTank0(t); ctx.restore(); } else drawTank0(t);
 }
 function drawTank0(t){
@@ -2874,7 +2894,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v56', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v57', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();

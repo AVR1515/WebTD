@@ -76,3 +76,12 @@ Total: 23 clases (Básico + 22). Usan cascos ya existentes (aún sin diseño pro
 - En el lobby aparece la nave elegida (flechas ◀ ▶ o pestaña NAVES); la partida empieza con ella.
 - La evolución solo ofrece naves desbloqueadas. Laboratorio, tutorial y online las tienen todas abiertas.
 - Cada nave tiene su color; balas, drones, rayos y anillos de habilidad usan el color de la nave (la pintura "Color de la nave" es la predeterminada; otras pinturas del hangar lo sustituyen).
+
+## v57: 4 poderes nuevos (ahora 27 clases)
+| Nave | Rama | Poder |
+|---|---|---|
+| Glacial | Ráfaga | Ralentiza; al 4.º impacto seguido congela 70 fotogramas |
+| Espinas | Bastión | Devuelve el 50 % del daño de bala que recibe |
+| Marcador | Francotirador | Marca 5 s: el rival recibe +35 % de daño de balas |
+| Impacto | Colmena | Proyectil pesado que empuja al rival |
+Reequilibrio con duelos 1v1 (σ ≈ 11 puntos, 20–61 %); medición ruidosa.
