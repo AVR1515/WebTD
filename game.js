@@ -1,4 +1,5 @@
-// Neon Siege - v36: mejora final dorada 'Maestría' (tecla 7), tope de puntos útiles.
+// Neon Siege - v37: naves con torretas automáticas que apuntan y disparan solas (Torreta, Fortín, Artillera).
+// v36: mejora final dorada 'Maestría' (tecla 7), tope de puntos útiles.
 // v35: dificultad adaptativa (rivales se ajustan a tu rendimiento) y pasada de equilibrio.
 // v34: modo Equipos (Azul vs Rojo, aliados IA, reaparición, primero en llegar a N bajas).
 // v33: escudo de energía regenerable y daño por partes (motor/armas dañados, humo y chispas).
@@ -433,19 +434,19 @@ function labShapes(){ for (let i = 0; i < 14; i++) spawnShape(); }
 const ABIL_INFO = {dash: 'Impulso hacia delante con escudo breve', focus: 'Cadencia de disparo muy alta unos segundos', pulse: 'Onda que daña y repele a los cercanos y borra balas', bulwark: 'Escudo grueso temporal', frenzy: 'Frenesí: tus drones/proyectiles aceleran', barrage: 'Lanza 8 misiles teledirigidos en círculo'};
 function drawLabPanel(){
   if (state !== 'play') return;
-  const ab = abilityOf(player.cls), small = H < 560, pw = small ? 168 : 196, px = W - pw - 8, bh = small ? 26 : 32, gap = 5;
+  const ab = abilityOf(player.cls), small = H < 560, pw = small ? 196 : 224, px = W - pw - 8, bh = small ? 24 : 30, gap = 5;
   const items = [
     ['CAMBIAR NAVE (L)', () => { state = 'labpick'; }, '#ff9d4a'],
     [ab ? (player.abilCd > 0 ? ab.name + ' ' + Math.ceil(player.abilCd/60) + 's' : '⚡ ' + ab.name.toUpperCase() + ' (E)') : 'SIN HABILIDAD', () => useAbility(), ab ? ab.col : '#35435f'],
-    ['+ MUÑECOS', () => labDummies(3), '#8d9ab4'], ['+ RIVAL IA', labRival, '#ff5f6d'], ['+ FORMAS', labShapes, '#4fd8ff'], ['JEFE', labBoss, '#b58bff'],
-    ['LIMPIAR', labClear, '#35435f'], ['RECARGA RÁPIDA: ' + (labFast ? 'SÍ' : 'NO'), () => { labFast = !labFast; }, labFast ? '#7dff9a' : '#35435f'], ['SALIR', goMenu, '#35435f'],
+    ['+ MUÑECOS', () => labDummies(3), '#8d9ab4'], ['+ RIVAL', labRival, '#ff5f6d'], ['+ FORMAS', labShapes, '#4fd8ff'], ['JEFE', labBoss, '#b58bff'],
+    ['LIMPIAR', labClear, '#35435f'], ['RECARGA: ' + (labFast ? 'RÁPIDA' : 'NORMAL'), () => { labFast = !labFast; }, labFast ? '#7dff9a' : '#35435f'], ['SALIR', goMenu, '#35435f'],
   ];
-  const hh = 62 + items.length*(bh + gap), top = Math.max(86, Math.min(H - hh - 150, H*.3));
+  const colW = (pw - 24)/2, rowsN = 2 + Math.ceil((items.length - 2)/2), hh = 58 + rowsN*(bh + gap), top = Math.max(small ? 100 : 182, Math.min(H - hh - 170, H*.3));
   panel(px, top, pw, hh, 12, 'rgba(255,157,74,.5)');
   label(CLASSES[player.cls].name.toUpperCase(), px + pw/2, top + 20, 'bold 14px system-ui', '#fff', 'center', 0);
   label('Nivel ' + ['base', 'I', 'II', 'III'][DEPTH[player.cls] || 0] + (ab ? ' · ' + ab.name : ''), px + pw/2, top + 38, '11px system-ui', '#b4bfd6', 'center', 0);
-  let y = top + 52;
-  for (const [t, fn, col] of items){ btn(px + 8, y, pw - 16, bh, t, fn, {col, font: small ? 10 : 11, r: 8}); y += bh + gap; }
+  let y = top + 48;
+  items.forEach(([t, fn, col], i) => { if (i < 2){ btn(px + 8, y, pw - 16, bh, t, fn, {col, font: small ? 10 : 11, r: 8}); y += bh + gap; } else { const k = (i - 2) % 2; btn(px + 8 + k*(colW + 8), y, colW, bh, t, fn, {col, font: small ? 9 : 10, r: 8}); if (k === 1 || i === items.length - 1) y += bh + gap; } });
 }
 let labHover = null;
 function drawLabPick(){
@@ -718,6 +719,9 @@ const fan = (n, spread, len, w) => Array.from({length: n}, (_, i) => B(0, len, w
 Object.assign(CLASSES, {
   // --- rama Bastión (nueva): tanques pesados ---
   bastion:  {name:'Bastión', rl:1.5, dm:1.6, sp:.8, rad:13, hp:1.5, mv:.85, barrels:[B(0,34,34)]},
+  torreta:  {name:'Torreta', rl:1.7, dm:1.2, sp:.9, rad:11, hp:1.6, mv:.85, barrels:[B(0,32,26)], turrets:[{x:-.15,y:.7,rg:440,rl:2.2,dm:.55,sp:1.15,w:9},{x:-.15,y:-.7,rg:440,rl:2.2,dm:.55,sp:1.15,w:9}]},
+  fortin:   {name:'Fortín', rl:1.8, dm:1.5, sp:.85, rad:12, hp:2.3, mv:.72, barrels:[B(0,30,30)], turrets:[{x:.5,y:.74,rg:470,rl:2.7,dm:.5,sp:1.2,w:8},{x:.5,y:-.74,rg:470,rl:2.7,dm:.5,sp:1.2,w:8},{x:-.45,y:.78,rg:470,rl:2.7,dm:.5,sp:1.2,w:8},{x:-.45,y:-.78,rg:470,rl:2.7,dm:.5,sp:1.2,w:8}]},
+  artillera:{name:'Artillera', rl:2.1, dm:2.0, sp:1.0, rad:12, hp:1.7, mv:.8, barrels:[B(0,42,26)], turrets:[{x:.25,y:.82,rg:620,rl:4.2,dm:1.9,sp:1.6,w:13,big:1},{x:.25,y:-.82,rg:620,rl:4.2,dm:1.9,sp:1.6,w:13,big:1}]},
   fortress: {name:'Fortaleza', rl:1.5, dm:1.4, sp:.8, rad:12, hp:2, mv:.8, barrels:[B(-12,34,26), B(12,34,26,0,6)]},
   siege:    {name:'Asedio', rl:2.6, dm:3.2, sp:.7, rad:20, hp:1.6, mv:.8, big:1, barrels:[B(0,36,44)]},
   // --- nivel 3 ---
@@ -773,7 +777,7 @@ Object.assign(CLASSES, {
 // árbol de evolución: cada clase -> opciones siguientes. Niveles requeridos por profundidad.
 const NEXT = {
   base:['duo','sniper','burst','bastion','colmena','arsenal'],
-  duo:['quad','heavy','arco'], sniper:['rail','assassin','prisma'], burst:['storm','mortar','graviton'], bastion:['fortress','siege'],
+  duo:['quad','heavy','arco'], sniper:['rail','assassin','prisma'], burst:['storm','mortar','graviton'], bastion:['fortress','siege','torreta'], torreta:['fortin','artillera'],
   colmena:['nube','centinela'], arsenal:['salvo','perseguidor'],
   arco:['fulgor','nexo'], prisma:['facetas','espejo'], graviton:['horizonte','remolino'],
   nube:['plaga','rapaces'], centinela:['halo','aegis'], salvo:['aguacero','cascada'], perseguidor:['leviatan','aguja'],
@@ -806,6 +810,28 @@ function absorb(t, dmg){
   const a = Math.min(t.es, dmg); t.es -= a; t.esHit = 12;
   if (t.es <= 0){ ring(t.x, t.y, '#4fd8ff', 90, 5); floatText(t.x, t.y - t.r - 24, 'ESCUDO ROTO', '#4fd8ff', 12); if (t === player) sfx('hurt', .8); else sfx('hit', .6); }
   return dmg - a;
+}
+function turretStep(t){
+  const c = CLASSES[t.cls || 'base']; if (!c.turrets){ t.tur = null; return; }
+  const d = derived(t), r = t.r, ca = Math.cos(t.angle), sa = Math.sin(t.angle);
+  if (!t.tur || t.tur.length !== c.turrets.length) t.tur = c.turrets.map(() => ({a: t.angle, cd: rand(0, 20)}));
+  c.turrets.forEach((tc, i) => {
+    const T = t.tur[i], ox = tc.x*r, oy = tc.y*r, wx = t.x + ca*ox - sa*oy, wy = t.y + sa*ox + ca*oy;
+    T.wx = wx; T.wy = wy; T.cd--;
+    let best = null, bd = tc.rg;
+    for (const o of allTargets(t)){ if (o.hp <= 0 || o.dead) continue; const dd = Math.hypot(o.x - wx, o.y - wy) * (o.sides ? 1.35 : 1); if (dd < bd){ bd = dd; best = o; } }
+    let want = t.angle;
+    if (best){ const lead = Math.hypot(best.x - wx, best.y - wy)/(d.spd*tc.sp); want = Math.atan2(best.y + (best.vy || 0)*lead*.8 - wy, best.x + (best.vx || 0)*lead*.8 - wx); }
+    let df = want - T.a; df = Math.atan2(Math.sin(df), Math.cos(df)); T.a += df*(best ? .3 : .08);
+    T.on = !!best;
+    if (best && T.cd <= 0 && Math.abs(df) < .35){
+      T.cd = d.reload*tc.rl*(t.rapid > 0 ? .55 : 1); T.rec = 5;
+      const sp = d.spd*tc.sp, fx = Math.cos(T.a), fy = Math.sin(T.a);
+      bullets.push({x: wx + fx*r*.45, y: wy + fy*r*.45, vx: fx*sp + t.vx*.4, vy: fy*sp + t.vy*.4, life: Math.ceil(tc.rg/sp) + 14, r: tc.big ? 10 : 6, dmg: d.dmg*tc.dm, owner: t, col: t.color, pierce: tc.big ? 1 : 0, age: 0});
+      if (t === player) sfx(tc.big ? 'heavy' : 'shoot', .35);
+    }
+    if (T.rec > 0) T.rec--;
+  });
 }
 function shieldStep(){
   for (const t of [player, ...enemies]){
@@ -1023,6 +1049,7 @@ function setAi(id){ aiId = id; try { localStorage.setItem('ns_ai', id); } catch(
 const UP_W = {bdmg:7, reload:6, maxHp:5, regen:3, bspd:4, move:3};
 function classScore(c){
   const k = CLASSES[c]; let dps = k.barrels.length * (k.dm || 1) / (k.rl || 1);
+  if (k.turrets) dps += k.turrets.reduce((a, q) => a + q.dm/q.rl, 0)*.9;
   if (k.drone) dps = 1.6; if (k.missile) dps *= 1.3; if (k.well) dps = .9; if (k.chain) dps *= 1.2; if (k.pierce) dps *= 1.1;
   return dps * Math.sqrt(k.hp || 1);
 }
@@ -1583,7 +1610,7 @@ function update(){
   stepFx();
   if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
   if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'equipos' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
-  updateEvents(); shieldStep();
+  updateEvents(); shieldStep(); for (const t of [player, ...enemies]) if (!t.dead && !t.dummy) turretStep(t);
   trailStep();
   for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < botTarget()) spawnEnemy(); } }
   if (lavas.length){
@@ -2382,6 +2409,9 @@ const NS = {
   cluster: {wings: [], bays: [[.6, .4, .22], [.1, .72, .22], [-.45, .6, .22], [-.8, .25, .2]], noStem: 1, fus: ng(7, .48, .48), cock: .1, ck: [.1, .26, .2], eng: [0], ex: -.9, noStripe: 1, noPanel: 1},
   horizonte:{wings: [], ringE: [.98, .32], fus: ng(8, .42, .42), cock: .1, ck: [.1, .26, .18], eng: [-.15, .15], ex: -.85, noStripe: 1},
   remolino:{wings: [], arcs: .86, arms: {n: 3, len: .7, w: .12, a0: 0}, fus: ng(6, .36, .36), cock: .1, ck: [.1, .2, .15], eng: [0], ex: -.55, noStripe: 1, noPanel: 1},
+  torreta: {wings: [WG(.15, -.55, .1, .5, .5, .25)], fus: FUS(1.0, .34, .9, -.9), cock: .45, ck: [.45, .22, .13], eng: [-.3, .3], rim: 1, noStripe: 1},
+  fortin:  {wings: [], fus: ng(8, .95, .72, .39), cock: .1, ck: [.1, .26, .2], eng: [-.3, 0, .3], ex: -.9, rim: 1, noStripe: 1, noPanel: 1},
+  artillera:{wings: [], parts: [PD(.25, .82, 1.1, .2, .6)], fus: FUS(1.15, .3, .85, -.95), cock: .6, ck: [.6, .2, .12], eng: [-.3, 0, .3], rim: 1},
   fortress:{wings: [], fus: [[.95, .25], [.8, .55], [-.7, .6], [-.98, .45], [-.98, -.45], [-.7, -.6], [.8, -.55], [.95, -.25]], cock: .25, ck: [.25, .22, .13], eng: [-.35, 0, .35], rim: 1, extra: (g, r, c, a, lw) => { for (const [x, y] of [[.5, .8], [.5, -.8], [-.4, .86], [-.4, -.86]]){ g.fillStyle = '#9aa5c4'; g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.fillRect((x - .17)*r, (y - .17)*r, .34*r, .34*r); g.strokeRect((x - .17)*r, (y - .17)*r, .34*r, .34*r); g.fillStyle = a; g.fillRect((x - .1)*r, (y - .1)*r, .2*r, .2*r); _ln(g, r, [[x, y], [x + .3, y]], '#0b1020', lw*1.8); } }},
   siege:   {wings: [], fus: [[1.28, 0], [.8, .55], [-.2, .62], [-.95, .5], [-.95, -.5], [-.2, -.62], [.8, -.55]], cock: .1, ck: [.1, .2, .13], eng: [-.3, 0, .3], noStripe: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.95, .38], [.55, 0], [.95, -.38]], c, lw*1.4); _ln(g, r, [[.65, .38], [.25, 0], [.65, -.38]], c, lw*1.4); }},
   citadel: {wings: [], fus: [[.9, .52], [-.95, .52], [-.95, -.52], [.9, -.52]], cock: .1, ck: [.1, .3, .22], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { for (const [x, y] of [[.7, .68], [.7, -.68], [-.7, .68], [-.7, -.68]]){ g.fillStyle = '#aab4d0'; g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.beginPath(); g.arc(x*r, y*r, r*.23, 0, 7); g.fill(); g.stroke(); g.fillStyle = c; g.beginPath(); g.arc(x*r, y*r, r*.12, 0, 7); g.fill(); for (let k = 0; k < 4; k++){ const q = k*1.5708 + .785; _dot(g, x*r + Math.cos(q)*r*.23, y*r + Math.sin(q)*r*.23, r*.04, a); } } }},
@@ -2458,6 +2488,14 @@ function drawTank(t){
   { const sp = bodySprite(t.color, R, t.hit > 0, shipKind(t.cls), DEPTH[t.cls || 'base'] || 0); ctx.drawImage(sp.c, -sp.sz/2, -sp.sz/2); }
   ctx.restore();
   if (t.hit) t.hit--;
+  if (cls.turrets && t.tur){
+    cls.turrets.forEach((tc, i) => { const T = t.tur[i]; if (!T || T.wx === undefined) return; const rr0 = tc.w*(R/26) , rec = (T.rec || 0)*.5;
+      ctx.save(); ctx.translate(T.wx, T.wy); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(2, 3, rr0 + 2, 0, 7); ctx.fill();
+      ctx.rotate(T.a); ctx.fillStyle = '#2c3347'; ctx.strokeStyle = '#0b1020'; ctx.lineWidth = 2; const bl = rr0*2.1 - rec, bw = rr0*(tc.big ? .8 : .6);
+      ctx.fillRect(0, -bw/2, bl, bw); ctx.strokeRect(0, -bw/2, bl, bw); ctx.fillStyle = t.color; ctx.fillRect(bl - 4, -bw/2, 4, bw);
+      ctx.rotate(-T.a); const gb = ctx.createRadialGradient(-2, -2, 1, 0, 0, rr0); gb.addColorStop(0, '#e6ecff'); gb.addColorStop(1, '#6d7898'); ctx.fillStyle = gb; ctx.beginPath(); ctx.arc(0, 0, rr0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = T.on ? '#ff5f6d' : t.color; ctx.beginPath(); ctx.arc(0, 0, rr0*.38, 0, 7); ctx.fill(); ctx.restore(); });
+  }
   if (t.es !== undefined && t.es < esMaxOf(t) && !t.dummy){ const ef = Math.max(0, t.es/esMaxOf(t)); rr(t.x - 28, t.y + R + 4, 56, 4, 2); ctx.fillStyle = 'rgba(0,0,10,.6)'; ctx.fill(); if (ef > .02){ rr(t.x - 28, t.y + R + 4, Math.max(4, 56*ef), 4, 2); ctx.fillStyle = '#4fd8ff'; ctx.fill(); } }
   if (t.hp < t.maxHp){
     const hf = Math.max(0, t.hp / t.maxHp); rr(t.x - 28, t.y + R + 10, 56, 7, 3.5); ctx.fillStyle = 'rgba(0,0,10,.6)'; ctx.fill();
@@ -2616,7 +2654,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v36', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v37', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
