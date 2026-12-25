@@ -1,5 +1,7 @@
 # WebTD — Plan por fases
 
+> **Estado v61:** todas las fases 1–6 completadas; fase 7 (online) jugable y desplegada; interfaz y identidad rediseñadas. Ideas futuras y pendientes: ver [`docs/CONTINUAR.md`](docs/CONTINUAR.md).
+
 Estado actual: v35 (Fases 1, 2 y 3 completas). Extras hechos: IA con navegación (v29), cascos únicos por clase (v29), modo Laboratorio (v31).
 Regla de trabajo: cada fase = una o más versiones, cada una subida a `main` con capturas de progreso.
 
