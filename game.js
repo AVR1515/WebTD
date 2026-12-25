@@ -1,4 +1,5 @@
-// Neon Siege - v40: iPad/tablet (controles y botones grandes, áreas seguras), PWA instalable (manifest, service worker, iconos), todo con táctil.
+// Neon Siege - v41: teclas configurables (pantalla Controles) y soporte de mando (gamepad) en menús y partida.
+// v40: iPad/tablet (controles y botones grandes, áreas seguras), PWA instalable (manifest, service worker, iconos), todo con táctil.
 // v39: menú principal rediseñado tipo lobby de juego profesional (barra superior, héroe con plataforma, tarjeta de modo, desafío diario).
 // v38: las naves eléctricas (Arco Voltaico, Fulgor, Nexo, Tesla) lanzan rayos automáticos que saltan entre enemigos.
 // v37: naves con torretas automáticas que apuntan y disparan solas (Torreta, Fortín, Artillera).
@@ -521,6 +522,7 @@ function pickClass(i){
   unlock('evo'); if (depth >= 2) unlock('tier3'); dstat('evos'); saveJ('ns_stats', lstats);
 }
 addEventListener('keydown', e => {
+  if (rebinding){ e.preventDefault(); const k = e.key.toLowerCase(); if (k === 'escape'){ rebinding = null; rebindMsg = ''; } else if (setBind(rebinding, k)) rebinding = null; return; }
   if (state === 'menu'){
     const cyc = (ids, cur, d) => ids[(ids.indexOf(cur) + d + ids.length) % ids.length];
     if (e.key === 'Enter'){ startGame(); }
@@ -530,7 +532,7 @@ addEventListener('keydown', e => {
       else if (e.key === 'ArrowRight') setMode(cyc(MODE_IDS, modeId, 1));
       else if (e.key === 'Backspace'){ playerName = playerName.slice(0, -1); }
       else if (e.key.length === 1 && /[\p{L}\p{N} _-]/u.test(e.key) && playerName.length < 12){ playerName += e.key; }
-    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar' || menuPage === 'desafios' || menuPage === 'modos'){
+    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar' || menuPage === 'desafios' || menuPage === 'modos' || menuPage === 'controles'){
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
     } else {
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
@@ -547,15 +549,15 @@ addEventListener('keydown', e => {
   if (state === 'end'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') startGame(run.mode === 'tutorial' ? modeId : run.mode); else if (e.key === 'Escape' || k === 'q') goMenu(); return; }
   if (state === 'labpick'){ if (e.key === 'Escape' || e.key === 'Enter' || e.key.toLowerCase() === 'l') state = 'play'; return; }
   if (e.key.toLowerCase() === 'l' && run.mode === 'lab' && state === 'play'){ state = 'labpick'; return; }
-  if (e.key.toLowerCase() === 't'){ toggleTree(); return; }
+  if (e.key.toLowerCase() === BIND.tree){ toggleTree(); return; }
   if (state === 'tree'){ if (e.key === 'Escape' || e.key === 'Enter') toggleTree(); return; }
-  if (e.key === 'Escape' || e.key.toLowerCase() === 'p'){ togglePause(); return; }
+  if (e.key === 'Escape' || e.key.toLowerCase() === BIND.pause){ togglePause(); return; }
   if (state !== 'play'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') togglePause(); else if (state === 'paused' && k === 'q') goMenu(); else if (k === 'm'){ muted = !muted; saveAudioPrefs(); } else if (k === 'n'){ musicOn = !musicOn; saveAudioPrefs(); } return; }
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key);
   if (n >= 1 && n <= STATS.length) doUpgrade(n-1);
   const ci = {z:0, x:1, c:2, v:3, b:4, g:5}[e.key.toLowerCase()];
-  if (e.key.toLowerCase() === 'e') useAbility();
+  if (e.key.toLowerCase() === BIND.abil) useAbility();
   if (ci !== undefined) pickClass(ci);
   if (e.key.toLowerCase() === 'm'){ muted = !muted; saveAudioPrefs(); }
   if (e.key.toLowerCase() === 'n'){ musicOn = !musicOn; saveAudioPrefs(); }
@@ -563,8 +565,53 @@ addEventListener('keydown', e => {
   if (e.key === 'Enter' && player.dead && run.mode === 'infinito') respawn();
 });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
-const mouse = {x: 0, y: 0, down: false};
-addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+const mouse = {x: 0, y: 0, down: false, t: 0};
+// ---------- Teclas configurables + mando ----------
+const BIND_DEF = {up: ['w', 'Mover arriba'], down: ['s', 'Mover abajo'], left: ['a', 'Mover izquierda'], right: ['d', 'Mover derecha'], fire: [' ', 'Disparar'], abil: ['e', 'Habilidad'], tree: ['t', 'Árbol de evolución'], pause: ['p', 'Pausa']};
+const BIND_IDS = Object.keys(BIND_DEF);
+const BIND_RESERVED = new Set(['1', '2', '3', '4', '5', '6', '7', 'z', 'x', 'c', 'v', 'b', 'g', 'm', 'n', 'f', 'l', 'q', 'escape', 'enter', 'tab', 'f3', 'backspace', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+let BIND = (() => { const d = {}; for (const k of BIND_IDS) d[k] = BIND_DEF[k][0]; try { Object.assign(d, JSON.parse(localStorage.getItem('ns_keys') || '{}')); } catch(e){} return d; })();
+function saveBind(){ try { localStorage.setItem('ns_keys', JSON.stringify(BIND)); } catch(e){} }
+function keyName(k){ return k === ' ' ? 'Espacio' : k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1); }
+let rebinding = null, rebindMsg = '';
+function setBind(act, k){
+  if (BIND_RESERVED.has(k)){ rebindMsg = '«' + keyName(k) + '» está reservada. Elige otra.'; return false; }
+  const other = BIND_IDS.find(a => a !== act && BIND[a] === k); if (other) BIND[other] = BIND[act];
+  BIND[act] = k; saveBind(); rebindMsg = other ? 'Intercambiada con «' + BIND_DEF[other][1] + '».' : ''; return true;
+}
+const kd = a => !!keys[BIND[a]];
+const pad = {on: false, lx: 0, ly: 0, rx: 0, ry: 0, fire: false, prev: [], sel: 0, last: 0, name: ''};
+function padPoll(){
+  let gp = null; try { gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g && g.connected); } catch(e){}
+  if (!gp){ pad.on = false; pad.prev = []; return; }
+  if (!pad.on){ pad.on = true; pad.name = gp.id.slice(0, 30); pad.last = performance.now(); }
+  const dz = v => Math.abs(v) < .2 ? 0 : v, ax = i => dz(gp.axes[i] || 0), B = i => !!(gp.buttons[i] && gp.buttons[i].pressed), E = i => B(i) && !pad.prev[i];
+  pad.lx = ax(0); pad.ly = ax(1); pad.rx = ax(2); pad.ry = ax(3); pad.fire = B(7) || B(5);
+  const any = pad.lx || pad.ly || pad.rx || pad.ry || gp.buttons.some(b => b.pressed); if (any) pad.last = performance.now();
+  const hor = (E(15) ? 1 : 0) - (E(14) ? 1 : 0), ver = (E(13) ? 1 : 0) - (E(12) ? 1 : 0);
+  if (state === 'menu'){
+    const cyc = (ids, cur, d) => ids[(ids.indexOf(cur) + d + ids.length) % ids.length];
+    if (menuPage === 'main'){ if (hor) setMode(cyc(MODE_IDS, modeId, hor)); if (E(0) || E(9)) startGame(); if (E(2)) menuPage = 'setup'; if (E(3)) menuPage = 'hangar'; if (E(1)) menuPage = 'ajustes'; }
+    else if (E(1) || E(9)) menuPage = 'main';
+    else if (menuPage === 'setup'){ if (ver) setDiff(cyc(DIFF_IDS, diffId, ver)); if (hor) buildMap(cyc(MAP_IDS, mapId, hor)); if (E(4)) setSize(cyc(SIZE_IDS, sizeId, -1)); if (E(5)) setSize(cyc(SIZE_IDS, sizeId, 1)); if (E(2)) setAi(cyc(AI_IDS, aiId, 1)); if (E(0)) startGame(); }
+  } else if (state === 'play'){
+    if (player.dead){ if (E(0) && run.mode === 'infinito') respawn(); }
+    else {
+      const opts = pendingClasses();
+      if (opts){ [0, 1, 2, 3, 4, 6].forEach((b, i) => { if (E(b)) pickClass(i); }); }
+      else { if (E(0)) useAbility(); }
+      if (!opts){ if (ver){ pad.sel = (pad.sel + ver + STATS.length) % STATS.length; } if (E(2)) doUpgrade(pad.sel); }
+      if (E(3)) toggleTree();
+    }
+    if (E(9)) togglePause();
+  } else if (state === 'paused'){ if (E(9) || E(0)) togglePause(); else if (E(1)) goMenu(); }
+  else if (state === 'tree'){ if (E(1) || E(3) || E(9)) toggleTree(); }
+  else if (state === 'labpick'){ if (E(1) || E(9)) state = 'play'; }
+  else if (state === 'end'){ if (E(0)) startGame(run.mode === 'tutorial' ? modeId : run.mode); else if (E(1)) goMenu(); }
+  pad.prev = gp.buttons.map(b => b.pressed);
+}
+const usePad = () => pad.on && pad.last > mouse.t;
+addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now(); });
 addEventListener('mousedown', e => {
   const b = hitButton(e.clientX, e.clientY);
   if (b){ b.fn(); mouse.down = false; return; }
@@ -1677,9 +1724,10 @@ function update(){
   modeStep();
   navBudget = 2;
   if (player.dead){ for (const e of enemies) aiStep(e); stepBullets(); droneStep(); sweepFx(); return; }
-  let ax = (keys['d']||keys['arrowright']?1:0) - (keys['a']||keys['arrowleft']?1:0);
-  let ay = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
+  let ax = (kd('right')||keys['arrowright']?1:0) - (kd('left')||keys['arrowleft']?1:0);
+  let ay = (kd('down')||keys['arrowdown']?1:0) - (kd('up')||keys['arrowup']?1:0);
   let len = Math.hypot(ax, ay) || 1, power = 1;
+  if (pad.on && (pad.lx || pad.ly) && !ax && !ay){ ax = pad.lx; ay = pad.ly; len = Math.hypot(ax, ay) || 1; power = Math.min(1, len); }
   if (moveStick.id !== null){ const v = stickVec(moveStick); if (v.m > .12){ ax = v.x; ay = v.y; len = Math.hypot(ax, ay) || 1; power = v.m; } }
   const _a = derived(player).acc * (player.slow > 0 ? .45 : 1) * ((1 - MAP.friction) / .08); player.vx += ax/len * _a * power; player.vy += ay/len * _a * power;
   player.vx *= MAP.friction; player.vy *= MAP.friction;
@@ -1689,13 +1737,15 @@ function update(){
   const cx = W/2, cy = H/2;
   let touchFire = false;
   if (aimStick.id !== null){ const v = stickVec(aimStick); if (v.m > .15){ player.angle = Math.atan2(v.y, v.x); touchFire = true; } }
-  else if (!touchMode || mouse.down) player.angle = Math.atan2(mouse.y - cy, mouse.x - cx);
+  let padAim = false;
+  if (aimStick.id === null && usePad()){ if (Math.hypot(pad.rx, pad.ry) > .3){ player.angle = Math.atan2(pad.ry, pad.rx); touchFire = true; } padAim = true; if (pad.fire) touchFire = true; }
+  else if (aimStick.id === null && (!touchMode || mouse.down)) player.angle = Math.atan2(mouse.y - cy, mouse.x - cx);
   const pd = derived(player);
   player.maxHp = pd.maxHp; player.hp = Math.min(player.maxHp, player.hp + pd.regen);
-  { const firing = mouse.down || keys[' '] || touchFire; const wx = player.x + (mouse.x - cx)/zoom, wy = player.y + (mouse.y - cy)/zoom;
-    if (aimStick.id !== null && touchFire){ player.aim.x = player.x + Math.cos(player.angle)*420; player.aim.y = player.y + Math.sin(player.angle)*420; } else { player.aim.x = wx; player.aim.y = wy; }
+  { const firing = mouse.down || kd('fire') || touchFire; const wx = player.x + (mouse.x - cx)/zoom, wy = player.y + (mouse.y - cy)/zoom;
+    if ((aimStick.id !== null || padAim) && touchFire){ player.aim.x = player.x + Math.cos(player.angle)*420; player.aim.y = player.y + Math.sin(player.angle)*420; } else { player.aim.x = wx; player.aim.y = wy; }
     player.aim.active = firing; }
-  if (mouse.down || keys[' '] || touchFire) shoot(player);
+  if (mouse.down || kd('fire') || touchFire) shoot(player);
   if (player.abilCd > 0) player.abilCd--; if (player.frenzy > 0) player.frenzy--; if (player.slow > 0) player.slow--;
   player.cd--; player.recoil *= 0.85;
   for (const e of enemies) aiStep(e);
@@ -2040,6 +2090,7 @@ function draw(){
       STATS.forEach((st, i) => {
         const mx = st.max || 7, locked = st.gold && !goldReady(pl), y = py + hdr + i*rowH + (st.gold ? 4 : 0), lvl = pl.up[st.k] || 0, can = hasP && lvl < mx && !locked;
         if (st.gold){ ctx.fillStyle = 'rgba(255,200,61,.25)'; ctx.fillRect(px + 12, y - 5, pw - 24, 1.5); if (!locked){ rr(px + 6, y, pw - 12, rowH - 3, 7); ctx.fillStyle = 'rgba(255,200,61,' + (.1 + .08*Math.sin(nowMs/260)) + ')'; ctx.fill(); } }
+        if (pad.on && i === pad.sel){ rr(px + 4, y - 1, pw - 8, rowH - 1, 8); ctx.strokeStyle = '#4fd8ff'; ctx.lineWidth = 2; ctx.stroke(); }
         if (can && !st.gold){ rr(px + 6, y, pw - 12, rowH - 3, 7); ctx.fillStyle = 'rgba(255,216,74,.10)'; ctx.fill(); }
         rr(px + 10, y + 3, 20, 19, 5); ctx.fillStyle = st.gold ? (locked ? 'rgba(255,200,61,.18)' : '#ffc83d') : can ? '#ffd84a' : 'rgba(255,255,255,.08)'; ctx.fill();
         label(locked ? '🔒' : String(i + 1), px + 20, y + 17, 'bold 12px system-ui', st.gold ? (locked ? '#a88a3d' : '#1a1204') : can ? '#1a1204' : '#76839d', 'center', 0);
@@ -2699,7 +2750,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v40', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v41', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2927,6 +2978,24 @@ function menuLobby(){
     uiButtons.push({x: px - 34, y: py - 34, w: 68, h: 68, fn: () => { menuPage = 'hangar'; hangarMsg = null; }}); }
   { const fw = 270, fy = H - 30 - 46; nameField(hx - fw/2, fy, fw, 46); }
 }
+function controlsPage(cx, y, small){
+  label('CONTROLES', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 20 : 34;
+  const w = Math.min(W - 24, 480), rh = small ? 30 : 38, x0 = cx - w/2, n = BIND_IDS.length;
+  panel(x0, y, w, n*rh + 12, 16);
+  BIND_IDS.forEach((a, i) => { const yy = y + 6 + i*rh, on = rebinding === a; label(BIND_DEF[a][1], x0 + 18, yy + rh/2 + 5, 'bold 14px system-ui', UI.text, 'left', 0);
+    btn(x0 + w - 18 - 140, yy + 3, 140, rh - 6, on ? 'Pulsa una tecla…' : keyName(BIND[a]), () => { rebinding = on ? null : a; rebindMsg = ''; }, {col: on ? '#ffc83d' : '#3b82f6', primary: on, font: 13, r: 9}); });
+  y += n*rh + 12 + 8;
+  if (rebindMsg){ label(rebindMsg, cx, y + 12, '12px system-ui', '#ffc83d', 'center', 0); y += 20; }
+  if (!small){
+    const tx = touchMode ? 'Pantalla táctil: joystick izquierdo mueve, derecho apunta y dispara.' : 'Fijas: 1-7 mejoras · Z X C V B G clase · M sonido · N música · F rendimiento · L laboratorio';
+    label(tx, cx, y + 14, '11px system-ui', UI.dimmer, 'center', 0); y += 26;
+    label(pad.on ? 'MANDO: ' + pad.name : 'MANDO (conecta uno y pulsa un botón)', cx, y + 10, 'bold 10px system-ui', pad.on ? UI.green : UI.dimmer, 'center', 0);
+    [['Stick izq.', 'mover'], ['Stick der.', 'apuntar+disparar'], ['R2 / R1', 'disparar'], ['A', 'habilidad'], ['X', 'mejora'], ['D-pad ↑↓', 'elegir mejora'], ['Y', 'árbol'], ['Start', 'pausa']].forEach((q, i) => { const col = i % 4, row = Math.floor(i/4), qx = cx - 210 + col*140; label(q[0], qx, y + 32 + row*30, 'bold 11px system-ui', UI.gold, 'left', 0); label(q[1], qx, y + 46 + row*30, '11px system-ui', UI.dim, 'left', 0); });
+    y += 96;
+  }
+  btn(cx - 215, Math.min(y, H - 62), 200, 46, 'RESTABLECER', () => { for (const k of BIND_IDS) BIND[k] = BIND_DEF[k][0]; saveBind(); rebinding = null; rebindMsg = 'Teclas restablecidas.'; }, {primary: false, font: 14, r: 14});
+  btn(cx + 15, Math.min(y, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'ajustes'; rebinding = null; }, {primary: false, font: 16, r: 14});
+}
 function modesPage(cx, y, small){
   label('ELEGIR MODO DE JUEGO', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 22 : 40;
   const gap = 12, cols = W >= 1000 ? 4 : W >= 640 ? 3 : 2, cw = Math.min(210, (W - 24 - gap*(cols - 1))/cols), ch = small ? 74 : 156, x0 = cx - (cols*cw + (cols - 1)*gap)/2, back = () => { menuPage = 'main'; };
@@ -3015,7 +3084,7 @@ function volBlocks(x, y, w){
 let resetArm = 0;
 function settingsPage(cx, y, small){
   label('AJUSTES', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 18 : 34;
-  const w = Math.min(W - 24, 440), rh = small ? 38 : 52, rows = 5, x0 = cx - w/2;
+  const w = Math.min(W - 24, 440), rh = small ? 38 : 52, rows = 6, x0 = cx - w/2;
   panel(x0, y, w, rows*rh + 12, 16);
   const row = (i, name, fn2) => { const yy = y + 6 + i*rh; label(name, x0 + 18, yy + rh/2 + 5, 'bold 14px system-ui', UI.text, 'left', 0); fn2(yy, x0 + w - 18); if (i < rows - 1){ ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x0 + 14, yy + rh - 1, w - 28, 1); } };
   row(0, 'Volumen', (yy, rx2) => volBlocks(rx2 - 170, yy + rh/2 - 14, 170));
@@ -3023,6 +3092,7 @@ function settingsPage(cx, y, small){
   row(2, 'Música', (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', musicOn ? 'si' : 'no', id => { musicOn = id === 'si'; saveAudioPrefs(); }, id => id === 'si' ? UI.green : UI.red, 150));
   row(3, 'Dificultad adaptativa' + (adaptOn && adapt ? ' (' + (adapt > 0 ? '+' : '') + adapt + ')' : ''), (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', adaptOn ? 'si' : 'no', id => setAdaptOn(id === 'si'), id => id === 'si' ? UI.green : UI.red, 150));
   row(4, 'Datos guardados', (yy, rx2) => { const armed = performance.now() - resetArm < 3000; btn(rx2 - 170, yy + rh/2 - 17, 170, 34, armed ? '¿SEGURO? PULSA OTRA VEZ' : 'BORRAR PROGRESO', () => { if (armed){ achDone = {}; lstats = {}; records = {}; bestScore = 0; tutDone = false; adapt = 0; for (const k of ['ns_ach', 'ns_stats', 'ns_rec', 'ns_best', 'ns_tut', 'ns_adapt']) try { localStorage.removeItem(k); } catch(e){} resetArm = 0; } else resetArm = performance.now(); }, {col: UI.red, font: armed ? 10 : 12, r: 10}); });
+  row(5, 'Controles' + (pad.on ? ' · mando conectado' : ''), (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'TECLAS Y MANDO  ›', () => { menuPage = 'controles'; rebinding = null; rebindMsg = ''; }, {col: '#3b82f6', font: 12, r: 10}));
   y += rows*rh + 12 + 14;
   if (!small && !touchMode && y + 130 < H){ label('CONTROLES', cx, y + 6, 'bold 10px system-ui', UI.dimmer, 'center', 0); keycaps([['WASD', 'mover'], ['Ratón', 'apuntar'], ['Clic', 'disparar'], ['1-6', 'mejoras'], ['Z-G', 'clase'], ['E', 'habilidad'], ['T', 'árbol'], ['P', 'pausa'], ['M', 'sonido'], ['N', 'música'], ['F', 'rendimiento']], cx, y + 32, Math.min(W - 24, 520)); y += 100; }
   btn(cx - 100, Math.min(y, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 16, r: 14});
@@ -3056,6 +3126,7 @@ function menuScreen2(cx, small){
   }
   if (menuPage === 'ajustes'){ settingsPage(cx, y, small); return; }
   if (menuPage === 'modos'){ modesPage(cx, y, small); return; }
+  if (menuPage === 'controles'){ controlsPage(cx, y, small); return; }
   if (menuPage === 'hangar'){ hangarPageUI(cx, y, small); return; }
   if (menuPage === 'desafios'){ dailyPageUI(cx, y, small); return; }
   if (menuPage === 'logros'){ achievementsPage(cx, y, small); return; }
@@ -3074,7 +3145,7 @@ const STEP = 1000/60;
 let lastT = 0, acc = 0, emaMs = 8, slowFrames = 0, fpsEma = 60, lastCost = {u:0, d:0};
 function loop(now){
   requestAnimationFrame(loop);
-  now = now || performance.now();
+  now = now || performance.now(); padPoll();
   const dt = Math.min(100, now - (lastT || now)); lastT = now;
   fpsEma += ((1000 / Math.max(1, dt)) - fpsEma) * .08;
   acc += dt;

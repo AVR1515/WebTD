@@ -26,7 +26,7 @@ Criterio: tabla de victorias de clases entre 30 % y 70 %.
 
 ## Fase 4 — Interfaz, accesibilidad y control (v34–v36)
 - v34 Árbol de evolución rediseñado para pantallas pequeñas; estadísticas por clase/modo; historial de récords.
-- v35 Rebindeo de teclas y soporte de mando (gamepad).
+- v35 Rebindeo de teclas y soporte de mando (gamepad). ✅ HECHO (v41)
 - v36 Accesibilidad: modo daltónico, tamaño de texto, desactivar temblor; repetición de la última partida.
 
 ## Fase 5 — Sonido (v37–v38)
