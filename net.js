@@ -1,4 +1,4 @@
-// Neon Siege - multijugador online (v47). El ANFITRIÓN ejecuta la simulación; el servidor (server.js) solo retransmite.
+// WebTD - multijugador online (v47). El ANFITRIÓN ejecuta la simulación; el servidor (server.js) solo retransmite.
 // Los invitados envían sus entradas y reciben instantáneas (~20 Hz) que se dibujan con el motor normal.
 // Se carga ANTES de game.js; solo usa variables del juego al ejecutarse (nunca al cargar).
 const NET = {

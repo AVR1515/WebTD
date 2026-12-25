@@ -1,4 +1,7 @@
-# Neon Siege
+# WebTD
+
+![WebTD](icons/banner.png)
+
 
 Juego io de naves (HTML5 Canvas, sin dependencias). Abre `index.html` o sirve la carpeta con cualquier servidor estático.
 
@@ -35,3 +38,6 @@ Al crear una sala se puede elegir *Equipos*: azul contra rojo, los jugadores hum
 
 ### Interfaz (v59)
 Rediseño total: paneles y botones angulares con neón y escaneo, tipografías Rajdhani (interfaz) y Orbitron (título) incluidas en `fonts/` para funcionar sin conexión, fondo espacial animado (nebulosas, estrellas con paralaje, planeta, rejilla de horizonte, estrellas fugaces), transiciones de página y sonidos de interfaz.
+
+### Identidad (v60)
+El juego se llama **WebTD**. Logotipo: hexágono (escudo) con una **W** angular y un rombo naranja de «objetivo». Paleta: espacio `#060b1e`, cian `#19c6ff`, hielo `#bff1ff`, naranja `#ff8a1f`, oro `#ffd24a`, violeta `#8b5cf6`. Tipografías: Orbitron (título) y Rajdhani (interfaz). Los iconos y el banner se generan con el propio `logoMark()` del juego (`icons/`).

@@ -1,4 +1,4 @@
-// Neon Siege - English translations. EXACT = whole strings, FRAG = fragments (dynamic texts built from pieces).
+// WebTD - English translations. EXACT = whole strings, FRAG = fragments (dynamic texts built from pieces).
 const EN_EXACT = {
 // --- names (classes, hulls, modes, maps, etc.) ---
 'Básico':'Basic','Dúo':'Duo','Francotirador':'Sniper','Ráfaga':'Burst','Bastión':'Bastion','Colmena':'Hive','Arsenal':'Arsenal',
@@ -43,7 +43,7 @@ const EN_EXACT = {
 'Tamaño de texto':'Text size','Agranda los textos del juego':'Enlarges in-game text','Modo daltónico':'Colorblind mode','Aro naranja en enemigos y vida azul':'Orange ring on enemies and blue health','Temblor de pantalla':'Screen shake','Desactívalo si te marea':'Turn off if it makes you dizzy','Destellos de daño':'Damage flashes','Viñeta roja al recibir golpes':'Red vignette when hit',
 'Vista previa':'Preview','Así se verán los textos':'This is how text will look','Tú':'You','Enemigo':'Enemy','Calidad gráfica':'Graphics quality','Auto baja los efectos si va lento':'Auto lowers effects if it runs slow','Alta':'High','Baja':'Low','Auto':'Auto',
 'Copia de seguridad':'Backup','Guarda tu progreso en un archivo':'Save your progress to a file','EXPORTAR':'EXPORT','Restaurar copia':'Restore backup','Desde archivo o pegando el texto':'From a file or by pasting the text','ARCHIVO':'FILE','PEGAR':'PASTE','Borrar progreso':'Erase progress','Récords, logros, naves, estadísticas':'Records, achievements, ships, statistics','BORRAR PROGRESO':'ERASE PROGRESS','¿SEGURO? PULSA OTRA VEZ':'SURE? TAP AGAIN',
-'Archivo neon-siege-progreso.json generado.':'File neon-siege-progreso.json created.',' También copiado al portapapeles.':' Also copied to the clipboard.','No se pudo crear el archivo.':'Could not create the file.','El archivo no es válido.':'The file is not valid.','Ese archivo no es un progreso de Neon Siege.':'That file is not a Neon Siege save.','No se pudo guardar.':'Could not save.','Progreso borrado.':'Progress erased.','Pega aquí el progreso copiado:':'Paste the copied progress here:','Pegado cancelado (o bloqueado por el navegador).':'Paste cancelled (or blocked by the browser).',
+'Archivo webtd-progreso.json generado.':'File webtd-progreso.json created.',' También copiado al portapapeles.':' Also copied to the clipboard.','No se pudo crear el archivo.':'Could not create the file.','El archivo no es válido.':'The file is not valid.','Ese archivo no es un progreso de Neon Siege.':'That file is not a Neon Siege save.','No se pudo guardar.':'Could not save.','Progreso borrado.':'Progress erased.','Pega aquí el progreso copiado:':'Paste the copied progress here:','Pegado cancelado (o bloqueado por el navegador).':'Paste cancelled (or blocked by the browser).',
 'Mover arriba':'Move up','Mover abajo':'Move down','Mover izquierda':'Move left','Mover derecha':'Move right','Disparar':'Fire','Habilidad':'Ability','Pausa':'Pause','Pulsa una tecla…':'Press a key…','RESTABLECER':'RESET','Teclas restablecidas.':'Keys reset.','Espacio':'Space',
 'Fijas: 1-7 mejoras · Z X C V B G clase · M sonido · N música · F rendimiento · L laboratorio':'Fixed: 1-7 upgrades · Z X C V B G class · M sound · N music · F stats · L laboratory','Pantalla táctil: joystick izquierdo mueve, derecho apunta y dispara.':'Touchscreen: left stick moves, right stick aims and fires.','MANDO (conecta uno y pulsa un botón)':'GAMEPAD (connect one and press a button)','Stick izq.':'Left stick','Stick der.':'Right stick','mover':'move','apuntar+disparar':'aim + fire','disparar':'fire','habilidad':'ability','mejora':'upgrade','elegir mejora':'pick upgrade','árbol':'tree','pausa':'pause',
 'Instala el juego: pulsa  ⎙ Compartir  y  “Añadir a pantalla de inicio”':'Install the game: tap  ⎙ Share  then  “Add to Home Screen”',
@@ -122,6 +122,7 @@ const EN_EXACT = {
 };
 // fragmentos: se aplican por sustitución en textos dinámicos (orden: más largos primero)
 const EN_FRAG = [
+  ['Alcanza el nivel 4 para evolucionar tu nave. ¡Hay ','Reach level 4 to evolve your ship. There are '],[' clases distintas!',' different classes!'],
   [' desbloqueadas · derrota a una nave rival para conseguirla',' unlocked · defeat a rival ship to get it'], [' naves',' ships'],
 ['Reconectando (','Reconnecting ('],
 ['ONLINE · SALA ','ONLINE · ROOM '],[' jugadores',' players'],[' se unió',' joined'],[' salió',' left'],

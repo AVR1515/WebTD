@@ -1,4 +1,4 @@
-// Neon Siege - servidor de salas (Fase 7). Uso:  npm install && node server.js   (PORT=8080 por defecto)
+// WebTD - servidor de salas (Fase 7). Uso:  npm install && node server.js   (PORT=8080 por defecto)
 // Sirve los archivos del juego y retransmite mensajes entre el anfitrión (que ejecuta la simulación) y los jugadores de su sala.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
@@ -46,4 +46,4 @@ wss.on('connection', ws => {
 });
 process.on('SIGTERM', () => { for (const ws of wss.clients) try { ws.close(); } catch (e) {} server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 2000); });
 setInterval(() => { for (const ws of wss.clients){ if (!ws.alive){ ws.terminate(); continue; } ws.alive = false; try { ws.ping(); } catch (e) {} } }, 20000);
-server.listen(PORT, () => console.log('Neon Siege en http://localhost:' + PORT + '  (WebSocket en el mismo puerto)'));
+server.listen(PORT, () => console.log('WebTD en http://localhost:' + PORT + '  (WebSocket en el mismo puerto)'));

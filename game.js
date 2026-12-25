@@ -1,4 +1,5 @@
-// Neon Siege - v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
+// WebTD - v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
+// v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
 // v58: revisión general (menús en móvil, evolución en vertical, borrar progreso incluye naves).
 // v57: 4 poderes nuevos (Glacial, Espinas, Marcador, Impacto) y reequilibrio.
 // v56: equipos online (azul contra rojo, aparición en base, fin de partida compartido).
@@ -2835,6 +2836,19 @@ function spaceInit(){
     for (let k = 0; k < 6; k++){ const px = R(120, 392), py = R(120, 392), pr = R(90, 200), gr = g.createRadialGradient(px, py, 0, px, py, pr); gr.addColorStop(0, 'rgba(' + (k % 2 ? c1 : c2) + ',.34)'); gr.addColorStop(1, 'rgba(' + (k % 2 ? c1 : c2) + ',0)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512); }
     SPC.neb.push(c); }
 }
+const SPLASH = {t0: performance.now(), done: false};
+for (const ev of ['mousedown', 'keydown', 'touchstart']) addEventListener(ev, () => { if (!SPLASH.done && performance.now() - SPLASH.t0 > 500) SPLASH.done = true; }, {passive: true});
+function drawSplash(){
+  const e = performance.now() - SPLASH.t0, D = 2400; if (SPLASH.done || e > D || state !== 'menu'){ SPLASH.done = true; return; }
+  uiButtons.length = 0; const a = e < 1900 ? 1 : 1 - (e - 1900)/500, k = Math.min(1, e/800), ease = 1 - Math.pow(1 - k, 3), cx = W/2, cy = H*.46;
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#02040c'; ctx.fillRect(0, 0, W, H);
+  const gl = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.min(W, H)*.5); gl.addColorStop(0, 'rgba(25,198,255,' + (.28*ease) + ')'); gl.addColorStop(1, 'rgba(25,198,255,0)'); ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
+  const R = Math.min(W, H)*.16*(.6 + .4*ease); ctx.globalAlpha = a*ease; logoMark(ctx, cx, cy - R*.25, R);
+  ctx.globalAlpha = a*Math.max(0, Math.min(1, (e - 500)/600)); const ts = Math.min(60, W/10); drawTitle(cx, cy + R + ts*1.4, ts, 'center', true);
+  const sy = ((e/900) % 1)*H; const sg = ctx.createLinearGradient(0, sy - 30, 0, sy + 30); sg.addColorStop(0, 'rgba(25,198,255,0)'); sg.addColorStop(.5, 'rgba(25,198,255,.12)'); sg.addColorStop(1, 'rgba(25,198,255,0)'); ctx.globalAlpha = a; ctx.fillStyle = sg; ctx.fillRect(0, sy - 30, W, 60);
+  const bw = Math.min(260, W*.6); bar(cx - bw/2, H*.8, bw, 8, e/1900, BRAND.cyan, BRAND.orange); label('INICIANDO SISTEMAS…', cx, H*.8 + 28, 'bold 11px system-ui', 'rgba(170,215,255,.7)', 'center', 0);
+  ctx.restore();
+}
 let _hk = '', _hkNow = '';
 function drawMenuBg(){
   if (_hkNow !== _hk){ if (_hkNow) try { sfx('uihover'); } catch(e){} _hk = _hkNow; } _hkNow = '';
@@ -2942,7 +2956,8 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   { const e = pageE(); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e)*16); menuScreen(cx, small); ctx.restore(); }
-  label('v59', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  drawSplash();
+  label('v60', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -3067,17 +3082,37 @@ function setupControl(kind, cx, y, w, tight){
   hd('IA RIVAL'); seg(cx, y + 16, AI_IDS, id => AIS[id].name, aiId, setAi, id => acol[id], w); dsc(AIS[aiId].desc); return tight ? 54 : 76;
 }
 const SHOW = ['base', 'duo', 'sniper', 'octo', 'rapaces', 'fulgor', 'titan', 'halo', 'cascada', 'artillera'];
-function drawTitle(x, y, size, align){
-  ctx.save(); ctx.font = '900 ' + size + 'px Orbitron, system-ui'; ctx.lineJoin = 'round'; ctx.textAlign = 'left'; try { ctx.letterSpacing = Math.round(size*.06) + 'px'; } catch(e){}
-  const w1 = ctx.measureText('NEON ').width, tw = w1 + ctx.measureText('SIEGE').width, x0 = align === 'center' ? x - tw/2 : x;
+// ---- v60: identidad WebTD ----
+const BRAND = {cyan: '#19c6ff', ice: '#bff1ff', orange: '#ff8a1f', gold: '#ffd24a', violet: '#8b5cf6', space: '#060b1e', navy: '#0b1738'};
+function logoMark(g, cx, cy, R, o = {}){
+  g.save(); g.translate(cx, cy); g.scale(R, R); g.lineJoin = 'miter'; g.lineCap = 'round';
+  const hex = (k) => { g.beginPath(); for (let i = 0; i < 6; i++){ const a = -Math.PI/2 + i*Math.PI/3; g[i ? 'lineTo' : 'moveTo'](Math.cos(a)*k, Math.sin(a)*k); } g.closePath(); };
+  if (o.glow !== 0){ g.shadowColor = BRAND.cyan; g.shadowBlur = R*(o.glow || .35)*R/R; }
+  hex(1); const bg = g.createRadialGradient(0, -.2, .1, 0, 0, 1); bg.addColorStop(0, '#14306b'); bg.addColorStop(1, '#050a1e'); g.fillStyle = bg; g.fill();
+  g.shadowBlur = 0; const eg = g.createLinearGradient(-1, -1, 1, 1); eg.addColorStop(0, BRAND.ice); eg.addColorStop(.5, BRAND.cyan); eg.addColorStop(1, '#2457ff'); g.lineWidth = .085; g.strokeStyle = eg; hex(1); g.stroke();
+  g.lineWidth = .02; g.strokeStyle = 'rgba(120,215,255,.4)'; hex(.8); g.stroke();
+  // arco naranja de órbita
+  g.lineWidth = .06; g.strokeStyle = BRAND.orange; g.lineCap = 'butt'; for (const [x1, y1, x2, y2] of [[-.74, -.02, -.6, -.02], [.6, -.02, .74, -.02], [-.07, .72, .07, .72]]){ g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); } g.lineCap = 'round';
+  // W angular
+  g.lineJoin = 'miter'; g.miterLimit = 6; g.lineWidth = .17; const wg = g.createLinearGradient(0, -.4, 0, .4); wg.addColorStop(0, '#ffffff'); wg.addColorStop(1, BRAND.ice); g.strokeStyle = wg;
+  g.beginPath(); g.moveTo(-.56, -.36); g.lineTo(-.29, .3); g.lineTo(0, -.18); g.lineTo(.29, .3); g.lineTo(.56, -.36); g.stroke();
+  // objetivo (TD): rombo naranja sobre la W
+  g.save(); g.shadowColor = BRAND.orange; g.shadowBlur = R*.2; g.translate(0, -.5); g.rotate(Math.PI/4); g.fillStyle = BRAND.orange; g.fillRect(-.075, -.075, .15, .15); g.restore();
+  g.restore();
+}
+function drawTitle(x, y, size, align, noLogo){
+  ctx.save(); ctx.font = '900 ' + size + 'px Orbitron, system-ui'; ctx.lineJoin = 'round'; ctx.textAlign = 'left'; try { ctx.letterSpacing = Math.round(size*.05) + 'px'; } catch(e){}
+  const em = noLogo ? 0 : size*.95, gap = (noLogo ? 0 : size*.22), w1 = ctx.measureText('WEB').width, tw0 = w1 + ctx.measureText('TD').width, tw = em + gap + tw0, x0 = align === 'center' ? x - tw/2 : x;
+  if (!noLogo) logoMark(ctx, x0 + em/2, y - size*.3, em/2*1.02);
+  const tx = x0 + em + gap;
   ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = size*.2; ctx.shadowOffsetY = size*.06;
-  for (const [t, px, fill] of [['NEON ', x0, '#ffffff'], ['SIEGE', x0 + w1, null]]){
+  for (const [t, px, fill] of [['WEB', tx, 1], ['TD', tx + w1, 0]]){
     ctx.lineWidth = size*.16; ctx.strokeStyle = '#050a1c'; ctx.strokeText(t, px, y);
-    if (fill){ const g = ctx.createLinearGradient(0, y - size*.8, 0, y); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#8fdcff'); ctx.fillStyle = g; } else { const g = ctx.createLinearGradient(0, y - size*.8, 0, y); g.addColorStop(0, '#fff1a6'); g.addColorStop(.5, '#ffb52e'); g.addColorStop(1, '#ff6a1a'); ctx.fillStyle = g; }
+    const g = ctx.createLinearGradient(0, y - size*.8, 0, y); if (fill){ g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#7fd8ff'); } else { g.addColorStop(0, '#fff1a6'); g.addColorStop(.5, '#ffb52e'); g.addColorStop(1, '#ff6a1a'); } ctx.fillStyle = g;
     ctx.fillText(t, px, y);
   }
   ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; const ly = y + size*.16; ctx.lineWidth = Math.max(1.5, size*.03);
-  const lg = ctx.createLinearGradient(x0, 0, x0 + tw, 0); lg.addColorStop(0, 'rgba(70,210,255,0)'); lg.addColorStop(.2, 'rgba(70,210,255,.95)'); lg.addColorStop(.8, 'rgba(255,170,60,.95)'); lg.addColorStop(1, 'rgba(255,170,60,0)'); ctx.strokeStyle = lg; ctx.beginPath(); ctx.moveTo(x0, ly); ctx.lineTo(x0 + tw, ly); ctx.stroke();
+  const lg = ctx.createLinearGradient(tx, 0, tx + tw0, 0); lg.addColorStop(0, 'rgba(70,210,255,0)'); lg.addColorStop(.2, 'rgba(70,210,255,.95)'); lg.addColorStop(.8, 'rgba(255,170,60,.95)'); lg.addColorStop(1, 'rgba(255,170,60,0)'); ctx.strokeStyle = lg; ctx.beginPath(); ctx.moveTo(tx, ly); ctx.lineTo(tx + tw0, ly); ctx.stroke();
   ctx.restore(); return tw;
 }
 function showcase(x, y, k){
@@ -3228,13 +3263,13 @@ function navesPageUI(cx, y, small){
 }
 const NS_KEYS = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k && k.startsWith('ns_')) o[k] = localStorage.getItem(k); } } catch(e){} return o; };
 function exportProgress(){
-  const txt = JSON.stringify({game: 'neon-siege', v: 1, date: new Date().toISOString(), data: NS_KEYS()});
-  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'application/json'})); a.download = 'neon-siege-progreso.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); dataMsg = 'Archivo neon-siege-progreso.json generado.'; } catch(e){ dataMsg = 'No se pudo crear el archivo.'; }
+  const txt = JSON.stringify({game: 'webtd', v: 1, date: new Date().toISOString(), data: NS_KEYS()});
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'application/json'})); a.download = 'webtd-progreso.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); dataMsg = 'Archivo neon-siege-progreso.json generado.'; } catch(e){ dataMsg = 'No se pudo crear el archivo.'; }
   try { if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => { dataMsg += ' También copiado al portapapeles.'; }, () => {}); } catch(e){}
 }
 function applyImport(txt){
   let j; try { j = JSON.parse(txt); } catch(e){ dataMsg = 'El archivo no es válido.'; return; }
-  if (!j || j.game !== 'neon-siege' || !j.data || typeof j.data !== 'object'){ dataMsg = 'Ese archivo no es un progreso de Neon Siege.'; return; }
+  if (!j || (j.game !== 'webtd' && j.game !== 'neon-siege') || !j.data || typeof j.data !== 'object'){ dataMsg = 'Ese archivo no es un progreso de WebTD.'; return; }
   let n = 0; try { for (const k in j.data) if (/^ns_[a-z0-9_]+$/.test(k) && typeof j.data[k] === 'string'){ localStorage.setItem(k, j.data[k]); n++; } } catch(e){ dataMsg = 'No se pudo guardar.'; return; }
   dataMsg = 'Importado (' + n + ' datos). Recargando…'; setTimeout(() => location.reload(), 700);
 }

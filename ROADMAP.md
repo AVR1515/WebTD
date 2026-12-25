@@ -1,4 +1,4 @@
-# Neon Siege — Plan por fases
+# WebTD — Plan por fases
 
 Estado actual: v35 (Fases 1, 2 y 3 completas). Extras hechos: IA con navegación (v29), cascos únicos por clase (v29), modo Laboratorio (v31).
 Regla de trabajo: cada fase = una o más versiones, cada una subida a `main` con capturas de progreso.

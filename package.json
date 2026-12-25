@@ -1,7 +1,7 @@
 {
-  "name": "neon-siege-server",
+  "name": "webtd-server",
   "version": "1.0.0",
-  "description": "Servidor de salas y archivos estaticos para Neon Siege (multijugador online)",
+  "description": "Servidor de salas y archivos estaticos para WebTD (multijugador online)",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
   "dependencies": { "ws": "^8.18.0" },
