@@ -29,7 +29,7 @@ Criterio: tabla de victorias de clases entre 30 % y 70 %.
 - v35 Rebindeo de teclas y soporte de mando (gamepad). ✅ HECHO (v41)
 - Accesibilidad: modo daltónico, tamaño de texto, sin temblor ni destellos ✅ (v42). Pendiente: repetición de la última partida (el juego no es determinista).
 
-## Fase 5 — Sonido (v37–v38)
+## Fase 5 — Sonido ✅ (v44)
 - v37 Música por modo y por jefe.
 - v38 Sonidos por tipo de arma/casco y avisos cortos ("jefe cerca", "zona cerrándose").
 

@@ -1,4 +1,5 @@
-// Neon Siege - v43: historial de partidas y récords por modo (pantalla Récords), título del árbol ajustado a móviles.
+// Neon Siege - v44: música por modo y por jefe, sonidos por tipo de arma, avisos con sonido (jefe cerca, vida baja, zona, habilidad lista).
+// v43: historial de partidas y récords por modo (pantalla Récords), título del árbol ajustado a móviles.
 // v42: accesibilidad (modo daltónico, tamaño de texto, sin temblor, sin destellos).
 // v41: teclas configurables (pantalla Controles) y soporte de mando (gamepad) en menús y partida.
 // v40: iPad/tablet (controles y botones grandes, áreas seguras), PWA instalable (manifest, service worker, iconos), todo con táctil.
@@ -705,10 +706,14 @@ function noise(dur, vol=.3, lp=2000, delay=0){
   src.connect(f); f.connect(g); g.connect(master); src.start(t); src.stop(t+dur+.02);
 }
 const lastSfx = {};
+function weaponSfx(c){
+  if (c._sfx) return c._sfx;
+  return c._sfx = (c.chain || c.bolt) ? 'zap' : (c.pierce || 0) >= 3 ? 'rail' : c.big ? 'cannon' : c.dm > 2 ? 'snipe' : c.barrels.length >= 3 ? 'scatter' : c.dm > 1.6 ? 'heavy' : 'shoot';
+}
 function sfx(name, vol = 1){
   if (!AC || muted) return;
   const now = performance.now();
-  if (lastSfx[name] && now - lastSfx[name] < (name==='hit'?40:name==='shoot'?25:name==='drone'?60:name==='zap'?50:name==='bounce'?60:0)) return;
+  if (lastSfx[name] && now - lastSfx[name] < (name==='hit'?40:name==='shoot'?25:name==='drone'?60:name==='zap'?50:name==='bolt'?50:name==='tick'?60:name==='scatter'?30:name==='bounce'?60:0)) return;
   lastSfx[name] = now;
   switch(name){
     case 'shoot': tone(520, 160, .09, 'square', .09*vol); noise(.05, .06*vol, 5000); break;
@@ -723,7 +728,15 @@ function sfx(name, vol = 1){
     case 'upgrade': tone(660, 990, .09, 'triangle', .12); break;
     case 'missile': noise(.22, .1*vol, 3000); tone(300, 700, .18, 'sawtooth', .05*vol); break;
     case 'zap':     tone(1400, 180, .12, 'sawtooth', .1*vol); noise(.08, .08*vol, 6000); break;
-    case 'zap':     tone(1500, 180, .16, 'sawtooth', .13*vol); tone(900, 120, .24, 'square', .06*vol); break;
+    case 'bolt':    tone(1500, 180, .16, 'sawtooth', .13*vol); tone(900, 120, .24, 'square', .06*vol); noise(.1, .1*vol, 7000); break;
+    case 'snipe':   tone(1500, 260, .14, 'sawtooth', .11*vol); noise(.07, .12*vol, 9000); tone(300, 90, .2, 'sine', .08*vol); break;
+    case 'rail':    tone(2200, 160, .3, 'sawtooth', .09*vol); tone(420, 80, .34, 'sine', .14*vol); noise(.18, .08*vol, 7000); break;
+    case 'cannon':  tone(110, 30, .34, 'sawtooth', .22*vol); noise(.22, .18*vol, 900); tone(60, 30, .4, 'sine', .2*vol); break;
+    case 'scatter': for (let i = 0; i < 3; i++) noise(.04, .08*vol, 6000 - i*900, i*.025); tone(600, 220, .08, 'square', .06*vol); break;
+    case 'tick':    tone(900, 480, .04, 'square', .05*vol); break;
+    case 'alert':   tone(880, 880, .1, 'square', .1); tone(660, 660, .14, 'square', .1, .13); break;
+    case 'ready':   tone(1100, 1500, .1, 'sine', .12); tone(1500, 1500, .14, 'sine', .1, .1); break;
+    case 'lowhp':   tone(300, 200, .15, 'square', .12); tone(300, 200, .15, 'square', .12, .2); break;
     case 'well':    tone(70, 40, .5, 'sine', .22*vol); tone(140, 60, .4, 'triangle', .08*vol); break;
     case 'drone':   tone(900, 1200, .05, 'triangle', .06*vol); break;
     case 'abil':    tone(200, 900, .25, 'sawtooth', .13*vol); noise(.2, .12*vol, 4000); break;
@@ -731,17 +744,58 @@ function sfx(name, vol = 1){
     case 'implode': noise(.6, .5*vol, 800); tone(120, 25, .6, 'sawtooth', .3*vol); break;
   }
 }
-// música procedural suave (arpegio en bucle)
+// ---------- Música por modo y por jefe (secuenciador procedural) ----------
+const MUS = {
+  menu:     {ms: 430, wave: 'sine',     vol: .05,  notes: [196, 247, 294, 392, 294, 247, 220, 262], bass: [98, 0, 0, 0, 110, 0, 0, 0]},
+  infinito: {ms: 260, wave: 'triangle', vol: .05,  notes: [220, 262, 330, 392, 330, 262, 196, 247, 294, 370, 294, 247], bass: [110, 0, 0, 0]},
+  reloj:    {ms: 165, wave: 'square',   vol: .03,  notes: [330, 392, 494, 392, 330, 392, 523, 494, 440, 523, 659, 523], bass: [110, 0, 165, 0], hat: 1},
+  jefes:    {ms: 235, wave: 'sawtooth', vol: .04,  notes: [220, 262, 311, 262, 220, 196, 233, 196], bass: [110, 0, 110, 0, 98, 0, 98, 0], kick: [0, 4]},
+  ultimo:   {ms: 230, wave: 'sawtooth', vol: .035, notes: [233, 233, 277, 233, 311, 233, 277, 262], bass: [117, 117, 0, 117, 117, 0, 139, 0], hat: 1},
+  oleadas:  {ms: 205, wave: 'triangle', vol: .05,  notes: [262, 330, 392, 330, 294, 370, 440, 370], bass: [131, 0, 0, 131, 147, 0, 0, 147], kick: [0, 3, 4, 7], snare: [2, 6]},
+  equipos:  {ms: 195, wave: 'triangle', vol: .05,  notes: [392, 494, 587, 494, 440, 523, 659, 523], bass: [196, 0, 196, 0, 220, 0, 220, 0], hat: 1, kick: [0, 4]},
+  lab:      {ms: 520, wave: 'sine',     vol: .04,  notes: [220, 330, 277, 415, 247, 370], bass: [110, 0, 0, 0, 0, 0]},
+  boss:     {ms: 185, wave: 'sawtooth', vol: .06,  notes: [110, 110, 131, 110, 98, 98, 117, 98], bass: [55, 0, 55, 55, 49, 0, 49, 0], kick: [0, 2, 4, 6], snare: [4]},
+};
+function musicTheme(){
+  if (state === 'paused') return null;
+  if (state !== 'play' && state !== 'tree' && state !== 'labpick') return 'menu';
+  if (run.mode === 'tutorial') return 'lab';
+  if (run.mode !== 'lab' && bosses.length > 0) return 'boss';
+  return MUS[run.mode] ? run.mode : 'infinito';
+}
 function startMusic(){
-  const notes = [220, 261.6, 329.6, 392, 329.6, 261.6, 196, 246.9, 293.7, 369.99, 293.7, 246.9];
-  let step = 0;
-  setInterval(() => {
-    if (!AC || muted || !musicOn || state !== 'play') return;
-    const bossOn = bosses.length > 0, f = notes[step % notes.length] * (bossOn ? .5 : 1);
-    tone(f, f, .32, bossOn ? 'sawtooth' : 'triangle', bossOn ? .07 : .05);
-    if (step % 4 === 0) tone(f/2, f/2, .5, 'sine', .06);
-    step++;
-  }, 260);
+  let step = 0, cur = null;
+  const tick = () => {
+    const name = AC && !muted && musicOn ? musicTheme() : null;
+    if (!name){ cur = null; return setTimeout(tick, 300); }
+    if (name !== cur){ cur = name; step = 0; }
+    const th = MUS[name], n = th.notes.length, i = step % n, v = (name === 'menu' || state !== 'play') ? .7 : 1;
+    let ms = th.ms; if (name === 'ultimo' && run.zone) ms = th.ms*(.6 + .4*Math.max(0, run.zone.R - run.zone.Rend)/(run.zone.R0 - run.zone.Rend)); if (name === 'oleadas' && run.wstate === 'fight') ms *= .9;
+    const f = th.notes[i]; tone(f, f, ms/1000*1.3, th.wave, th.vol*v);
+    const b = th.bass[i % th.bass.length]; if (b) tone(b, b, ms/1000*1.8, 'sine', th.vol*1.5*v);
+    if (th.kick && th.kick.includes(i % 8)) tone(130, 38, .13, 'sine', .13*v);
+    if (th.snare && th.snare.includes(i % 8)) noise(.09, .08*v, 3500);
+    if (th.hat) noise(.025, .03*v, 9000);
+    if (state === 'play' && !player.dead && player.hp/player.maxHp < .28 && step % 4 === 0){ tone(62, 40, .12, 'sine', .16); tone(62, 40, .12, 'sine', .12, .16); }
+    step++; setTimeout(tick, ms);
+  };
+  tick();
+}
+// ---------- Avisos con sonido ----------
+const callouts = [], calCd = {};
+function callout(key, text, col, snd, cd = 6000){
+  const n = performance.now(); if (calCd[key] && n - calCd[key] < cd) return; calCd[key] = n;
+  callouts.push({txt: text, col, t: n}); if (callouts.length > 3) callouts.shift(); if (snd) sfx(snd);
+}
+let _prevAbil = 0, _prevEvo = false;
+function callStep(){
+  if (player.dead || run.mode === 'lab') { _prevAbil = player.abilCd; return; }
+  for (const B of bosses) if (!B.dead && !B.called && Math.hypot(B.x - player.x, B.y - player.y) < 1100){ B.called = true; callout('boss', '¡JEFE CERCA! ' + (B.name || ''), '#ff5f6d', 'alert', 4000); }
+  if (_prevAbil > 0 && player.abilCd <= 0 && abilityOf(player.cls)) callout('abil', '¡Habilidad lista!', abilityOf(player.cls).col, 'ready', 1500);
+  _prevAbil = player.abilCd;
+  if (player.hp/player.maxHp < .25 && player.hp > 0) callout('lowhp', '¡VIDA BAJA!', '#ff3b5c', 'lowhp', 9000);
+  const evo = !!pendingClasses(); if (evo && !_prevEvo) callout('evo', '¡Evoluciona! Elige tu clase', '#ffd84a', 'ready', 500); _prevEvo = evo;
+  if (run.mode === 'ultimo' && run.zone){ const f = (run.zone.R - run.zone.Rend)/(run.zone.R0 - run.zone.Rend); run.zoneCall = run.zoneCall || 0; const lv = f < .25 ? 3 : f < .5 ? 2 : f < .8 ? 1 : 0; if (lv > run.zoneCall){ run.zoneCall = lv; callout('zone', '¡La zona se cierra!', '#b58bff', 'alert', 500); } }
 }
 
 // ---------- Efectos visuales ----------
@@ -903,7 +957,7 @@ function boltStep(t){
     let nb = null, nd = 210; for (const o of allTargets(t)){ if (vis.has(o) || o.hp <= 0 || o.dead) continue; const q = Math.hypot(o.x - cur.x, o.y - cur.y); if (q < nd){ nd = q; nb = o; } } tgt = nb;
   }
   if (arcs.length > 60) arcs.splice(0, arcs.length - 60);
-  sfx('zap', t === player ? .5 : Math.max(0, 1 - Math.hypot(t.x - player.x, t.y - player.y)/900)*.25);
+  sfx('bolt', t === player ? .5 : Math.max(0, 1 - Math.hypot(t.x - player.x, t.y - player.y)/900)*.25);
   if (t === player) addShake(2);
 }
 function turretStep(t){
@@ -923,7 +977,7 @@ function turretStep(t){
       T.cd = d.reload*tc.rl*(t.rapid > 0 ? .55 : 1); T.rec = 5;
       const sp = d.spd*tc.sp, fx = Math.cos(T.a), fy = Math.sin(T.a);
       bullets.push({x: wx + fx*r*.45, y: wy + fy*r*.45, vx: fx*sp + t.vx*.4, vy: fy*sp + t.vy*.4, life: Math.ceil(tc.rg/sp) + 14, r: tc.big ? 10 : 6, dmg: d.dmg*tc.dm, owner: t, col: t.color, pierce: tc.big ? 1 : 0, age: 0});
-      if (t === player) sfx(tc.big ? 'heavy' : 'shoot', .35);
+      sfx(tc.big ? 'cannon' : 'tick', t === player ? .5 : Math.max(0, 1 - Math.hypot(t.x - player.x, t.y - player.y)/900)*.35);
     }
     if (T.rec > 0) T.rec--;
   });
@@ -1106,7 +1160,7 @@ function shoot(t){
   const d = derived(t), c = CLASSES[t.cls || 'base'];
   t.cd = d.reload * c.rl * (t.rapid > 0 ? .55 : 1); t.recoil = 8; if (t === player) run.shots = (run.shots || 0) + 1;
   { const dist = Math.hypot(t.x-player.x, t.y-player.y), v = t === player ? 1 : Math.max(0, 1 - dist/900) * .6;
-    if (v > 0.02) sfx(c.big || c.dm > 2 ? 'heavy' : 'shoot', v);
+    if (v > 0.02) sfx(weaponSfx(c), v);
     if (t === player) addShake(c.big || c.dm > 2 ? 3 : 1);
     flashes.push({x: t.x + Math.cos(t.angle)*(t.r+30), y: t.y + Math.sin(t.angle)*(t.r+30), life: 1}); }
   let gunMode = false;
@@ -1729,7 +1783,7 @@ function update(){
   if (!bosses.length && (run.mode === 'infinito' || run.mode === 'reloj') && --bossTimer <= 0) spawnBoss();
   for (const B of bosses) bossStep(B);
   if (bossWarn > 0) bossWarn--;
-  modeStep();
+  modeStep(); callStep();
   navBudget = 2;
   if (player.dead){ for (const e of enemies) aiStep(e); stepBullets(); droneStep(); sweepFx(); return; }
   let ax = (kd('right')||keys['arrowright']?1:0) - (kd('left')||keys['arrowleft']?1:0);
@@ -2137,6 +2191,11 @@ function draw(){
         uiButtons.push({x, y, w: bw, h: bh, fn: () => pickClass(i)});
       });
     } }
+  // ---- avisos ----
+  { const nw = performance.now(); callouts.forEach((c, i) => { const age = nw - c.t; if (age > 2600) return; const a = Math.min(1, (2600 - age)/400, age/120 + .2), yy = 104 + i*34;
+      ctx.globalAlpha = a; ctx.font = 'bold ' + Math.round(15*ACC.text) + 'px system-ui'; const w2 = ctx.measureText(c.txt).width + 36; rr(W/2 - w2/2, yy, w2, 28, 14); ctx.fillStyle = 'rgba(8,12,30,.85)'; ctx.fill(); ctx.strokeStyle = c.col; ctx.lineWidth = 2; ctx.stroke();
+      label(c.txt, W/2, yy + 19, 'bold 15px system-ui', c.col, 'center', 0); ctx.globalAlpha = 1; });
+    while (callouts.length && nw - callouts[0].t > 2600) callouts.shift(); }
   // ---- objetivo del modo (v18) ----
   const narrowHud = W < 620, topOff = run.mode === 'infinito' || narrowHud ? 0 : 34;
   if (run.mode === 'tutorial'){
@@ -2761,7 +2820,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v43', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v44', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
