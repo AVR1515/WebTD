@@ -1,0 +1,45 @@
+# Neon Siege — Plan por fases
+
+Estado actual: v22 (naves, 52 clases, 14 cascos, 4 modos, 4 tamaños de mapa, logros, tutorial, ajustes).
+Regla de trabajo: cada fase = una o más versiones, cada una subida a `main` con capturas de progreso.
+
+## Fase 1 — Coherencia visual (v23–v25)
+- v23 Jefes como naves capitales (5 diseños, piezas destruibles, fases de ataque visibles).
+- v24 Enemigos menores como cazas (aplastadores, drones) y explosiones con restos del casco.
+- v25 Fondo espacial en capas (nebulosas, planetas lejanos, paralaje) y estelas/motores por rama del árbol.
+Criterio de cierre: no queda ningún elemento con el diseño antiguo; 60 FPS estables.
+
+## Fase 2 — Progresión y recompensas (v26–v28)
+- v26 Créditos al final de cada partida + nivel de piloto.
+- v27 Tienda y hangar: skins (pintura), estelas, efectos de explosión, insignias.
+- v28 Desafíos diarios + ampliar logros de 17 a ~40 con recompensas.
+Criterio: el jugador siempre tiene una meta corta (siguiente skin, desafío del día).
+
+## Fase 3 — Jugabilidad y contenido (v29–v33)
+- v29 Modo Oleadas (descansos entre oleadas, dificultad creciente).
+- v30 Nuevos eventos y enemigos: minas en cadena, portales, agujeros negros, mercader; botín de jefes.
+- v31 Daño por partes y escudos visibles.
+- v32 Modo por equipos (2 bandos, base que defender, bots aliados).
+- v33 Segunda pasada de equilibrio (clases débiles: Égida, Halo, Octeto, Rampart) + dificultad adaptativa.
+Criterio: tabla de victorias de clases entre 30 % y 70 %.
+
+## Fase 4 — Interfaz, accesibilidad y control (v34–v36)
+- v34 Árbol de evolución rediseñado para pantallas pequeñas; estadísticas por clase/modo; historial de récords.
+- v35 Rebindeo de teclas y soporte de mando (gamepad).
+- v36 Accesibilidad: modo daltónico, tamaño de texto, desactivar temblor; repetición de la última partida.
+
+## Fase 5 — Sonido (v37–v38)
+- v37 Música por modo y por jefe.
+- v38 Sonidos por tipo de arma/casco y avisos cortos ("jefe cerca", "zona cerrándose").
+
+## Fase 6 — Técnico y distribución (v39–v41)
+- v39 Calidad gráfica automática en móviles flojos.
+- v40 Instalable (PWA) y funcionamiento sin conexión; exportar/importar progreso.
+- v41 Más idiomas (español + inglés como mínimo).
+
+## Fase 7 — Multijugador en línea (v42+)
+Requiere servidor. Se hará al final: arquitectura (servidor autoritativo), salas, predicción en cliente,
+anti-trampas básico, tabla de clasificación global.
+
+## Orden recomendado
+Fase 1 → 2 → 3 → 4 → 5 → 6 → 7. Las fases 4 y 5 pueden intercambiarse sin problema.
