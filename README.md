@@ -19,3 +19,11 @@ Abre esa dirección en dos navegadores (o en dispositivos de la misma red usando
 uno crea la sala (**anfitrión**, ejecuta la partida) y los demás escriben el código de 4 letras. Si el juego está en
 GitHub Pages, escribe en «Servidor» la dirección de tu servidor desplegado (por ejemplo `mi-servidor.com`; se usa `wss://`).
 El servidor es solo un relé: si el anfitrión cierra, la sala termina.
+
+### Desplegar el servidor (para jugar por internet)
+El servidor es un único proceso Node (`server.js`) que sirve el juego y las salas por el mismo puerto. Se usa `wss://` automáticamente si la web va por https.
+- **Render (gratis):** *New > Blueprint*, elige este repositorio (usa `render.yaml`). Tu juego quedará en `https://TU-APP.onrender.com`; abre esa URL, pulsa ONLINE y el servidor ya viene rellenado. (El plan gratis se duerme tras unos minutos sin uso: la primera conexión tarda ~30 s.)
+- **Fly.io:** `fly launch --copy-config --no-deploy` y `fly deploy` (usa `fly.toml`).
+- **Docker / VPS:** `docker build -t neon-siege . && docker run -p 8080:8080 neon-siege`.
+- **Jugar desde GitHub Pages:** abre ONLINE y escribe en *Servidor* `TU-APP.onrender.com`. Para que solo tu web pueda conectarse, define `ALLOWED_ORIGINS=https://avr1515.github.io`.
+- Comprobación: `GET /health` devuelve `{"ok":true,"rooms":N}`.

@@ -38,7 +38,7 @@ Criterio: tabla de victorias de clases entre 30 % y 70 %.
 - v40 Instalable (PWA) y funcionamiento sin conexión; exportar/importar progreso.
 - v41 Más idiomas (español + inglés como mínimo).
 
-## Fase 7 — Multijugador en línea 🟡 (v47: primera versión)
+## Fase 7 — Multijugador en línea 🟡 (v47-v49: jugable; despliegue preparado)
 Hecho en v47: `server.js` (salas de 4 letras, hasta 8 jugadores, sirve también los archivos del juego) y `net.js`.
 Arquitectura: el **anfitrión** ejecuta la simulación (los invitados son naves controladas por entradas); el servidor solo
 retransmite. Los invitados reciben instantáneas a ~20 Hz, predicen su propio movimiento y dibujan con el motor normal.

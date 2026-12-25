@@ -12,7 +12,8 @@ const server = http.createServer((req, res) => {
   if (!(PUBLIC.has(rel) || /^icons\/[\w.-]+\.png$/.test(rel))){ res.writeHead(404); res.end('no'); return; }
   fs.readFile(path.join(ROOT, rel), (err, buf) => { if (err){ res.writeHead(404); res.end('no'); return; } res.writeHead(200, {'content-type': TYPES[path.extname(rel)] || 'application/octet-stream', 'cache-control': 'no-cache'}); res.end(buf); });
 });
-const wss = new WebSocketServer({server, maxPayload: 1 << 20});
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean); // ej. https://avr1515.github.io
+const wss = new WebSocketServer({server, maxPayload: 1 << 20, verifyClient: info => !ORIGINS.length || !info.origin || ORIGINS.includes(info.origin) || info.origin.endsWith(info.req.headers.host)});
 const rooms = new Map();
 const mkCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do { c = ''; for (let i = 0; i < 4; i++) c += A[(Math.random() * A.length) | 0]; } while (rooms.has(c)); return c; };
 const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -43,5 +44,6 @@ wss.on('connection', ws => {
     else { room.peers.delete(ws.id); send(room.host, {t: 'peer-', id: ws.id}); }
   });
 });
+process.on('SIGTERM', () => { for (const ws of wss.clients) try { ws.close(); } catch (e) {} server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 2000); });
 setInterval(() => { for (const ws of wss.clients){ if (!ws.alive){ ws.terminate(); continue; } ws.alive = false; try { ws.ping(); } catch (e) {} } }, 20000);
 server.listen(PORT, () => console.log('Neon Siege en http://localhost:' + PORT + '  (WebSocket en el mismo puerto)'));
