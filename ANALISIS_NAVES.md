@@ -51,3 +51,15 @@ Pasamos de 55 clases a 18 (Básico + 17).
 
 ## Para decidir después
 ¿Añadir poderes nuevos y distintos (p. ej. campo de minas, rayo continuo, teletransporte, curación a aliados, clon) o dejarlo así?
+
+## v52: poderes nuevos (6 naves, 6 mecánicas que no existían)
+| Nave | Evoluciona de | Poder |
+|---|---|---|
+| Vampiro | Dúo | Sus balas le devuelven vida (45 % del daño causado) |
+| Búmeran | Dúo | Proyectil perforante que vuela, da la vuelta y regresa a la nave |
+| Sombra | Francotirador | Sigilo: se vuelve casi invisible tras 1,3 s sin disparar; la IA no la ve a más de 190 px; el primer disparo desde el sigilo hace ×2,4 de daño |
+| Inferno | Bastión | Lanzallamas de corto alcance que incendia (daño continuo durante 2 s) |
+| Minador | Bastión | Siembra minas (máx. 6) que explotan al acercarse un enemigo |
+| Láser | Arsenal | Rayo continuo instantáneo que atraviesa todo lo que hay en su línea |
+
+Total: 23 clases (Básico + 22). Usan cascos ya existentes (aún sin diseño propio). Sin reequilibrar contra las demás.
