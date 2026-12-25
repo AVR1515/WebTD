@@ -1,4 +1,5 @@
-// Neon Siege - v21: naves espaciales (5 cascos: dardo, ala ancha, pesada, lanza, portanaves) y objetos nuevos (orbes, minas, asteroides, nodos).
+// Neon Siege - v26: créditos, nivel de piloto y perfil guardado.
+// v21: naves espaciales (5 cascos: dardo, ala ancha, pesada, lanza, portanaves) y objetos nuevos (orbes, minas, asteroides, nodos).
 // v20: interfaz renovada (estilo videojuego moderno), ajustes con volumen, menú en 2 columnas con showcase, historial de bajas, pausa con reinicio.
 // v19: logros (16) con estadísticas y avisos, y tutorial interactivo de 7 pasos.
 // v18: modos de juego (Infinito, Contrarreloj, Cacería de jefes, Último en pie), tamaño de mapa, menú en 2 páginas y diseños nuevos de tanques/formas.
@@ -90,6 +91,23 @@ function achCheck(){
   if ((lstats.shapes || 0) >= 100) unlock('cazaformas'); if ((lstats.gold || 0) >= 10) unlock('oro');
   if ((lstats.kmaestro || 0) >= 5) unlock('maestro'); if (Object.keys(lstats.maps || {}).length >= 5) unlock('mapas');
   saveJ('ns_stats', lstats);
+}
+// ---- v26: perfil (créditos y nivel de piloto) ----
+const prof = Object.assign({cr: 0, xp: 0, owned: {}, eq: {}, daily: null, claimed: {}}, loadJ('ns_prof'));
+prof.owned = prof.owned || {}; prof.claimed = prof.claimed || {}; prof.eq = Object.assign({paint: 'cian', trail: 'auto', fx: 'std', badge: 'none'}, prof.eq || {});
+function saveProf(){ saveJ('ns_prof', prof); }
+const pilotNeed = n => 250 + 150*n;
+function pilotLevel(){ let xp = prof.xp, n = 1; while (xp >= pilotNeed(n)){ xp -= pilotNeed(n); n++; } return {n, cur: xp, need: pilotNeed(n)}; }
+function addCredits(n){ prof.cr += n; saveProf(); }
+// paga la partida una sola vez (al morir, terminar o salir)
+function settle(){
+  if (run.paid || run.mode === 'tutorial' || !(player.score > 0)) return;
+  run.paid = true;
+  const st = run.stars || 0, cr = Math.max(3, Math.floor(player.score/60) + player.kills*3 + (run.bossKills || 0)*40 + st*50 + (run.win ? 80 : 0));
+  const xp = Math.round(cr*1.4 + player.level*6), before = pilotLevel().n;
+  prof.cr += cr; prof.xp += xp; const after = pilotLevel().n;
+  run.reward = {cr, xp, lvl: after > before ? after : 0}; bump('credits', cr); saveProf();
+  if (run.reward.lvl){ sfx('level'); floatText(player.x, player.y - 70, '¡NIVEL DE PILOTO ' + after + '!', '#ffd84a', 22); }
 }
 const JEFES_ORDER = ['espectro', 'matriarca', 'coloso', 'faro', 'abismo'];
 let modeId = (() => { try { const m = localStorage.getItem('ns_mode'); return MODES[m] ? m : 'infinito'; } catch(e){ return 'infinito'; } })();
@@ -189,6 +207,7 @@ function boostPlayer(n){ for (let i = 0; i < n; i++) gainXp(player, xpNeed(playe
 function startGame(mode = modeId){
   if (typeof mode !== 'string') mode = modeId;
   if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){}
+  if (state === 'play' || state === 'paused') settle();
   killFeed.length = 0; respawn(); for (const a of [bullets, bosses, drones, pickups, arcs, meteors, scorches, enemies, enemyRespawns, texts, rings, flashes, particles, debris]) a.length = 0;
   run = {mode, t: 0, tutStep: 0, moved: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null};
   lstats.maps = lstats.maps || {}; if (mode !== 'tutorial'){ lstats.maps[mapId] = 1; achCheck(); }
@@ -309,7 +328,7 @@ cv.addEventListener('touchend', endTouch, {passive: false});
 cv.addEventListener('touchcancel', endTouch, {passive: false});
 addEventListener('contextmenu', e => e.preventDefault());
 
-function respawn(){ shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}}); }
+function respawn(){ run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}}); }
 // ---------- Audio (WebAudio sintetizado) ----------
 let AC = null, master = null;
 let volume = (() => { try { const v = parseFloat(localStorage.getItem('ns_vol')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch(e){ return 1; } })();
@@ -812,7 +831,7 @@ function killTank(t, killer){
   boom(t.x, t.y, t.color, 30); wreck(t.x, t.y, t.color, 12, t.r*.5); ring(t.x, t.y, t.color, 130, 6); sfx('boom', t === player ? 1 : .7); addShake(t === player ? 20 : 8);
   if (killer) gainXp(killer, 30 + t.level * 20);
   if (killer === player){ player.kills++; unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
-  if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
+  if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y);
   enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo') enemyRespawns.push(90);
 }
@@ -1020,7 +1039,7 @@ function killBoss(B, killer){
   for (let i = 0; i < 4; i++) dropPickup(B.x, B.y);
   boom(B.x, B.y, B.color, 80); boom(B.x, B.y, '#ffd84a', 50); wreck(B.x, B.y, B.color, 40, B.r*.22, 1.5);
   if (killer && killer.xp !== undefined) gainXp(killer, B.reward || 1800);
-  if (killer === player){ unlock('jefe'); player.kills++; floatText(B.x, B.y - 80, '¡' + B.name + ' DERROTADO!', '#ffd84a', 24); }
+  if (killer === player){ run.bossKills = (run.bossKills || 0) + 1; unlock('jefe'); player.kills++; floatText(B.x, B.y - 80, '¡' + B.name + ' DERROTADO!', '#ffd84a', 24); }
   bosses.splice(bosses.indexOf(B), 1); bossTimer = 60*45; if (run.mode === 'jefes'){ run.bossesDone++; run.bossCd = 60*10; }
 }
 function stepFx(){
@@ -1094,7 +1113,7 @@ function finishRun(win){
     if (win && (!records.ultimo || run.t < records.ultimo)){ records.ultimo = run.t; isNew = true; }
   }
   if (win){ if (m === 'jefes') unlock('jefes'); if (m === 'reloj') unlock('reloj'); if (m === 'ultimo') unlock('ultimo'); } if (stars >= 3) unlock('tres');
-  bump('games'); achCheck(); saveRecords(); run.result = {win, title, sub, stars, isNew, score: pl.score, kills: pl.kills, level: pl.level, time: run.t};
+  run.stars = stars; run.win = win; settle(); bump('games'); achCheck(); saveRecords(); run.result = {win, title, sub, stars, isNew, score: pl.score, kills: pl.kills, level: pl.level, time: run.t};
   state = 'end'; run.endT = performance.now(); sfx(win ? 'level' : 'boom'); if (win) ring(pl.x, pl.y, '#ffd84a', 260, 8);
 }
 let activeEvent = null, eventTimer = 60*28, lastEvent = null;
@@ -1642,12 +1661,13 @@ function draw(){
   }
   if (player.dead && run.mode === 'infinito'){
     ctx.fillStyle = 'rgba(5,8,20,.72)'; ctx.fillRect(0, 0, W, H);
-    const cw2 = Math.min(440, W - 30), chh = 236, x0 = W/2 - cw2/2, y0 = H/2 - chh/2 - 10;
+    const cw2 = Math.min(440, W - 30), chh = 288, x0 = W/2 - cw2/2, y0 = H/2 - chh/2 - 10;
     panel(x0, y0, cw2, chh, 18, 'rgba(255,80,110,.55)');
     ctx.save(); ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 20; label('HAS SIDO DESTRUIDO', W/2, y0 + 52, 'bold ' + Math.min(32, W/16) + 'px system-ui', '#fff', 'center', 0); ctx.restore();
     label('★ ' + player.deadScore + (player.newBest ? '   ¡RÉCORD!' : ''), W/2, y0 + 92, 'bold 28px system-ui', '#ffd84a', 'center', 0);
     const secs = Math.floor((player.deadTime||0)/60), tm = Math.floor(secs/60) + ':' + String(secs%60).padStart(2,'0');
     [['NIVEL', player.level], ['BAJAS', player.kills], ['TIEMPO', tm], ['MEJOR', bestScore]].forEach((q, i) => { const qx = x0 + cw2*(i + .5)/4; label(q[0], qx, y0 + 126, 'bold 10px system-ui', '#8d9ab4', 'center', 0); label(q[1], qx, y0 + 148, 'bold 17px system-ui', '#fff', 'center', 0); });
+    rewardLine(W/2, y0 + 190, 17);
     uiButtons = []; btn(W/2 - 120, y0 + chh - 62, 240, 48, touchMode ? 'REAPARECER' : 'REAPARECER (ENTER)', respawn, {font: 17});
   }
 }
@@ -2032,6 +2052,7 @@ function keycaps(items, cx, y, maxW){
   return rowsArr.length;
 }
 function goMenu(){
+  if (run.mode !== 'infinito' || !player.dead) settle();
   if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; try { localStorage.setItem('ns_best', bestScore); } catch(e){} }
   menuPage = 'main'; run = {mode: 'infinito', t: 0, over: false}; respawn(); bullets.length = 0; bosses.length = 0; drones.length = 0; activeEvent = null; bossTimer = 60*40; bossWarn = 0; state = 'menu';
 }
@@ -2042,17 +2063,18 @@ function drawOverlay(){
   if (state === 'end' && run.result){
     uiButtons = []; const R = run.result, tt = performance.now() - (run.endT || 0);
     ctx.fillStyle = 'rgba(4,6,18,.76)'; ctx.fillRect(0, 0, W, H);
-    const sm = H < 480, pw = Math.min(440, W - 24), ph = sm ? 266 : 408, px = cx - pw/2, py = Math.max(8, H/2 - ph/2), col = R.win ? '#ffd84a' : '#ff5f6d';
+    const sm = H < 520, pw = Math.min(440, W - 24), ph = sm ? 266 : 482, px = cx - pw/2, py = Math.max(8, H/2 - ph/2), col = R.win ? '#ffd84a' : '#ff5f6d';
     panel(px, py, pw, ph, 18, R.win ? 'rgba(255,216,74,.6)' : 'rgba(255,80,110,.55)');
     label(MODES[run.mode].name.toUpperCase() + ' · ' + MAP.name + ' · ' + SIZES[sizeId].name + ' · ' + DIFFS[diffId].name, cx, py + 24, 'bold 10px system-ui', '#a0adc6', 'center', 0);
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowOffsetY = 3; label(R.title, cx, py + (sm ? 58 : 80), 'bold ' + Math.min(sm ? 28 : 36, pw/11) + 'px system-ui', '#fff', 'center', 0); ctx.restore();
-    label(R.sub, cx, py + (sm ? 78 : 106), '13px system-ui', '#b4bfd6', 'center', 0);
+    label(R.sub + (sm && run.reward ? '  ·  +' + run.reward.cr + ' créditos' : ''), cx, py + (sm ? 78 : 106), '13px system-ui', '#b4bfd6', 'center', 0);
     const sy = py + (sm ? 106 : 148);
     for (let i = 0; i < 3; i++){ const k = Math.max(0, Math.min(1, (tt - 350 - i*260)/220)), on = i < R.stars, sx = cx + (i - 1)*(sm ? 44 : 58), rd = (sm ? 17 : 23) * (on ? (.5 + .5*k + .25*Math.sin(k*Math.PI)) : 1);
       ctx.save(); if (on && k > 0){ ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 18; } starPath(sx, sy, rd, rd*.45); ctx.fillStyle = on ? (k > 0 ? '#ffd84a' : 'rgba(255,255,255,.1)') : 'rgba(255,255,255,.1)'; ctx.fill(); ctx.strokeStyle = on && k > 0 ? '#fff3b0' : 'rgba(170,188,224,.35)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore(); }
     const qy = sy + (sm ? 46 : 62);
     [['PUNTOS', R.score], ['BAJAS', R.kills], ['NIVEL', R.level], ['TIEMPO', fmtTime(R.time)]].forEach((q, i) => { const qx = px + pw*(i + .5)/4; label(q[0], qx, qy, 'bold 10px system-ui', '#8d9ab4', 'center', 0); label(q[1], qx, qy + 22, 'bold 18px system-ui', '#fff', 'center', 0); });
     if (R.isNew) label('¡NUEVO RÉCORD!', cx, qy + 52, 'bold 14px system-ui', '#ffd84a', 'center', 0);
+    if (!sm) rewardLine(cx, qy + 86, 16);
     const by3 = py + ph - (sm ? 62 : 128);
     if (sm){ btn(cx - 150, by3 + 10, 146, 42, 'OTRA VEZ', () => startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 15, r: 12, pulse: true}); btn(cx + 4, by3 + 10, 146, 42, 'MENÚ', goMenu, {primary: false, font: 15, r: 12}); }
     else { btn(cx - 130, by3, 260, 50, run.mode === 'tutorial' ? 'JUGAR AHORA' : 'JUGAR DE NUEVO', () => startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 18, r: 14, pulse: true}); btn(cx - 130, by3 + 62, 260, 42, 'MENÚ PRINCIPAL', goMenu, {primary: false, font: 15, r: 12}); }
@@ -2084,7 +2106,25 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v25', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v26', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+}
+function coin(x, y, r){
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1, r*.12); ctx.beginPath(); ctx.arc(x, y, r*.58, 0, 7); ctx.stroke(); ctx.restore();
+}
+function profChip(x, y, w, h){
+  const L = pilotLevel(), r = h/2 - 2;
+  panel(x, y, w, h, 12);
+  ctx.beginPath(); ctx.arc(x + h/2, y + h/2, r, 0, 7); ctx.fillStyle = '#35435f'; ctx.fill(); ctx.strokeStyle = '#ffc83d'; ctx.lineWidth = 2; ctx.stroke();
+  label(L.n, x + h/2, y + h/2 + 5, 'bold ' + Math.round(h*.4) + 'px system-ui', '#fff', 'center', 0);
+  label('PILOTO', x + h + 4, y + h*.4, 'bold 9px system-ui', UI.dimmer, 'left', 0); bar(x + h + 4, y + h*.55, Math.max(30, w - h - 100), 6, L.cur/L.need, '#3ed16b', '#7dff9a');
+  coin(x + w - 62, y + h/2, h*.24); label(prof.cr, x + w - 48, y + h/2 + 5, 'bold ' + Math.round(h*.36) + 'px system-ui', '#ffe27a', 'left', 0);
+}
+function rewardLine(cx, y, size){
+  const R = run.reward; if (!R) return;
+  const t = '+' + R.cr + '  ·  +' + R.xp + ' XP'; ctx.font = 'bold ' + size + 'px system-ui'; const w = ctx.measureText(t).width;
+  coin(cx - w/2 - 14, y - size*.35, size*.55); label(t, cx + 2, y, 'bold ' + size + 'px system-ui', '#ffe27a', 'center', 0);
+  if (R.lvl) label('¡NIVEL DE PILOTO ' + R.lvl + '!', cx, y + size + 8, 'bold ' + Math.round(size*.9) + 'px system-ui', '#7dff9a', 'center', 0);
 }
 function drawToast(){
   const now = performance.now();
@@ -2199,6 +2239,7 @@ function menuWide(){
   drawTitle(lcx, H*.17, Math.min(76, lw/5.4), 'center'); label('Destruye asteroides · Evoluciona · Derrota jefes', lcx, H*.17 + 32, '15px system-ui', UI.dim, 'center', 0);
   showcase(lcx, H*.47, Math.min(2.6, lw/180, H/320));
   const pw = Math.min(lw, 440), ph = 84, px = lcx - pw/2, py = H - ph - 28, nA = Object.keys(achDone).length;
+  profChip(px, py - 50, pw, 40);
   panel(px, py, pw, ph, 14);
   [['MEJOR PUNTUACIÓN', bestScore], ['PARTIDAS', lstats.games || 0], ['LOGROS', nA + '/' + ACH.length]].forEach((q, i) => { const qx = px + pw*(i + .5)/3; label(q[0], qx, py + 28, 'bold 9px system-ui', UI.dimmer, 'center', 0); label(q[1], qx, py + 52, 'bold 20px system-ui', i === 0 ? UI.gold : '#fff', 'center', 0); });
   bar(px + 16, py + ph - 14, pw - 32, 6, nA/ACH.length, '#ffc83d', '#ff9d1c');
@@ -2238,7 +2279,7 @@ function menuScreen(cx, small){
   if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'plaga', '#ff5f6d'); ctx.restore(); }
   let y = ty + (small ? 12 : compactH ? 16 : 24);
   if (menuPage === 'main'){
-    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10});
+    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
