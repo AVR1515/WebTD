@@ -1,4 +1,5 @@
-// Neon Siege - v29: IA con navegación (A* alrededor de paredes y rocas) y cascos únicos por clase.
+// Neon Siege - v30: modo Oleadas (olas crecientes, descanso entre olas, jefe cada 5).
+// v29: IA con navegación (A* alrededor de paredes y rocas) y cascos únicos por clase.
 // v28: desafíos diarios con racha, 45 logros con recompensa en créditos.
 // v27: hangar (pinturas, estelas, explosiones e insignias que se compran con créditos).
 // v26: créditos, nivel de piloto y perfil guardado.
@@ -58,9 +59,10 @@ const MODES = {
   reloj:    {name: 'Contrarreloj', col: '#ffd84a', desc: '5 minutos para conseguir la máxima puntuación.', dur: 60*60*5},
   jefes:    {name: 'Cacería de jefes', col: '#ff5f6d', desc: 'Derrota a los 5 jefes, uno tras otro.'},
   ultimo:   {name: 'Último en pie', col: '#b58bff', desc: 'La zona se cierra. Elimina a todos los rivales.'},
+  oleadas:  {name: 'Oleadas', col: '#4ff0a8', desc: 'Resiste olas cada vez más duras. Jefe cada 5 olas.'},
 };
 MODES.tutorial = {name: 'Tutorial', col: '#7dff9a', desc: ''};
-const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo'];
+const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo', 'oleadas'];
 // ---- v19: estadísticas y logros ----
 const loadJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(e){ return {}; } };
 const saveJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
@@ -80,6 +82,7 @@ const ACH = [
   {id: 'jefes', name: 'Cazador de jefes', desc: 'Gana el modo Cacería de jefes.'},
   {id: 'reloj', name: 'A tiempo', desc: 'Aguanta los 5 minutos de Contrarreloj.'},
   {id: 'ultimo', name: 'Último en pie', desc: 'Gana el modo Último en pie.'},
+  {id: 'oleada10', name: 'Superviviente', desc: 'Llega a la oleada 10 en el modo Oleadas.', rew: 150},
   {id: 'tres', name: 'Perfecto', desc: 'Consigue 3 estrellas en un modo.'},
   {id: 'maestro', name: 'Domador de IA', desc: 'Elimina a 5 rivales Maestro.', prog: () => [lstats.kmaestro || 0, 5]},
   {id: 'mapas', name: 'Explorador', desc: 'Juega en los 5 mapas.', prog: () => [Object.keys(lstats.maps || {}).length, 5]},
@@ -211,7 +214,7 @@ let menuPage = 'main';
 const shapeTarget = () => Math.round(90 * (WORLD/3000) ** 2);
 const botTarget = () => {
   const n = Math.round(DIFFS[diffId].bots * SIZES[sizeId].bots);
-  return run.mode === 'tutorial' ? 0 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
+  return run.mode === 'tutorial' ? 0 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'oleadas' ? 0 : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
 };
 function setSize(id){ sizeId = id; WORLD = SIZES[id].w; try { localStorage.setItem('ns_size', id); } catch(e){} rebuildWorld(); }
 let diffId = (() => { try { const d = localStorage.getItem('ns_diff'); return DIFFS[d] ? d : 'normal'; } catch(e){ return 'normal'; } })();
@@ -358,10 +361,11 @@ function startGame(mode = modeId){
   if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){}
   if (state === 'play' || state === 'paused') settle();
   killFeed.length = 0; respawn(); for (const a of [bullets, bosses, drones, pickups, arcs, meteors, scorches, enemies, enemyRespawns, texts, rings, flashes, particles, debris]) a.length = 0;
-  run = {mode, t: 0, tutStep: 0, moved: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null};
+  run = {mode, t: 0, tutStep: 0, moved: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null, wave: 0, wcd: 60*5, wmax: 0};
   lstats.maps = lstats.maps || {}; lstats.sizes = lstats.sizes || {}; if (mode !== 'tutorial'){ lstats.maps[mapId] = 1; lstats.sizes[sizeId] = 1; achCheck(); }
   if (mode === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
   if (mode === 'jefes') boostPlayer(7);
+  if (mode === 'oleadas') boostPlayer(5);
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
   relocateAll(); while (enemies.length < botTarget()) spawnEnemy();
   state = 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
@@ -989,7 +993,7 @@ function killTank(t, killer){
   if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y);
-  enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo') enemyRespawns.push(90);
+  enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo' && run.mode !== 'oleadas') enemyRespawns.push(90);
 }
 function nearestTarget(b, range, prefTanks){
   let best = null, bd = range;
@@ -1215,12 +1219,34 @@ const EVENTS = {
   marea:    {name:'MAREA KAMIKAZE', sub:'¡Una oleada se acerca!', dur:60*24, col:'#ff4fd8'},
   colapso:  {name:'COLAPSO', sub:'Quédate dentro de la zona segura', dur:60*46, col:'#ff3b6b'},
 };
+// ---- v30: modo Oleadas ----
+const waveLeft = () => enemies.length + bosses.length + shapes.filter(s => s.crasher).length;
+function startWave(){
+  const w = ++run.wave; run.wmax = w; run.wtotal = 0; run.wstate = 'fight';
+  const boss = w % 5 === 0, nb = Math.min(10, 2 + Math.floor(w*.7)), nc = Math.min(40, 4 + w*3);
+  if (boss) spawnBoss(JEFES_ORDER[(w/5 - 1) % JEFES_ORDER.length]); else for (let i = 0; i < nb; i++){ spawnEnemy(); const e = enemies[enemies.length-1]; const k = 1 + Math.min(.9, w*.045); e.maxHp = Math.round(e.maxHp*k); e.hp = e.maxHp; }
+  spawnWave(boss ? Math.round(nc*.5) : nc);
+  run.wtotal = waveLeft();
+  bossWarn = 170; bossWarnName = (boss ? '¡JEFE! ' : '') + 'OLEADA ' + w; bossWarnSub = boss ? 'Un jefe lidera esta ola' : nb + ' rivales y ' + nc + ' cazas enemigos'; sfx('boss'); addShake(6);
+  if (w >= 10) unlock('oleada10');
+}
+function waveStep(){
+  if (player.dead){ if (!run.endAt) run.endAt = 90; else if (--run.endAt <= 0) finishRun(false); return; }
+  if (run.wstate === 'fight'){
+    if (waveLeft() === 0){
+      run.wstate = 'rest'; run.wcd = 60*7; const bonus = run.wave*150; player.score += bonus; gainXp(player, 60 + run.wave*40); dstat('waves');
+      floatText(player.x, player.y - 70, 'OLEADA ' + run.wave + ' SUPERADA  +' + bonus, '#4ff0a8', 20); sfx('level'); ring(player.x, player.y, '#4ff0a8', 240, 7);
+      player.hp = Math.min(player.maxHp, player.hp + player.maxHp*.6); for (let i = 0; i < 3; i++) dropPickup(player.x + rand(-80, 80), player.y + rand(-80, 80));
+    }
+  } else if (--run.wcd <= 0) startWave();
+}
 function modeStep(){
   if (run.over || state !== 'play') return;
   run.t++;
   const m = run.mode; if (m === 'infinito') return;
   if (m === 'tutorial'){ tutStep(); return; }
   if (player.dead){ if (!run.endAt) run.endAt = 90; else if (--run.endAt <= 0) finishRun(false); return; }
+  if (m === 'oleadas'){ waveStep(); return; }
   if (m === 'reloj'){ if (run.t >= MODES.reloj.dur) finishRun(true); }
   else if (m === 'jefes'){
     if (!bosses.length){ if (run.bossesDone >= JEFES_ORDER.length){ finishRun(true); return; } if (--run.bossCd <= 0) spawnBoss(JEFES_ORDER[run.bossesDone]); }
@@ -1261,6 +1287,10 @@ function finishRun(win){
     stars = sc >= th[2] ? 3 : sc >= th[1] ? 2 : sc >= th[0] ? 1 : 0; win = !pl.dead;
     title = win ? '¡TIEMPO!' : 'ELIMINADO'; sub = win ? 'Has resistido los 5 minutos' : 'Caíste antes de que acabara el tiempo';
     if (sc > (records.reloj || 0)){ records.reloj = sc; isNew = true; }
+  } else if (m === 'oleadas'){
+    const wv = Math.max(0, run.wave - (run.wstate === 'fight' ? 1 : 0)); win = wv >= 10; stars = wv >= 15 ? 3 : wv >= 10 ? 2 : wv >= 5 ? 1 : 0;
+    title = wv >= 15 ? '¡LEYENDA!' : 'FIN DE LA RESISTENCIA'; sub = 'Oleadas superadas: ' + wv; run.wavesDone = wv;
+    if (wv > (records.oleadas || 0)){ records.oleadas = wv; isNew = true; }
   } else if (m === 'jefes'){
     stars = win ? (secs < 420 ? 3 : secs < 600 ? 2 : 1) : 0; title = win ? '¡VICTORIA!' : 'DERROTA'; sub = win ? 'Los 5 jefes han caído' : 'Jefes derrotados: ' + run.bossesDone + ' de ' + JEFES_ORDER.length;
     if (win && (!records.jefes || run.t < records.jefes)){ records.jefes = run.t; isNew = true; }
@@ -1295,7 +1325,7 @@ function endEvent(){
   activeEvent = null; eventTimer = 60 * rand(70, 105);
 }
 function updateEvents(){
-  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial') return;
+  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas') return;
   if (!activeEvent){
     if (--eventTimer <= 0){
       const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && bosses.length));
@@ -1335,7 +1365,7 @@ function update(){
   _targetCache.clear();
   stepFx();
   if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
-  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
+  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
   updateEvents();
   trailStep();
   for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < botTarget()) spawnEnemy(); } }
@@ -1763,9 +1793,10 @@ function draw(){
   } else if (run.mode !== 'infinito'){
     const M = MODES[run.mode], pw2 = 214, px2 = narrowHud ? 8 : W/2 - pw2/2, py2 = narrowHud ? (T ? 60 : 84) : 12;
     panel(px2, py2, pw2, 28, 10, M.col + '99'); ctx.fillStyle = M.col; ctx.beginPath(); ctx.arc(px2 + 14, py2 + 14, 4, 0, 7); ctx.fill();
-    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
+    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO', oleadas: 'OLEADAS'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
     let v = '', vc = '#fff';
     if (run.mode === 'reloj'){ const left = Math.max(0, M.dur - run.t); v = fmtTime(left + 59); vc = left < 60*30 ? (Math.floor(run.t/15)%2 ? '#ff5f6d' : '#fff') : '#ffd84a'; }
+    else if (run.mode === 'oleadas'){ v = run.wstate === 'rest' ? 'DESCANSO ' + Math.ceil(run.wcd/60) + 's' : run.wave ? 'OLA ' + run.wave + ' · ' + waveLeft() : 'PREPARADO'; vc = run.wstate === 'rest' ? '#4ff0a8' : '#ffd84a'; }
     else if (run.mode === 'jefes'){ v = bosses.length ? 'JEFE ' + Math.min(run.bossesDone + 1, 5) + '/5' : run.bossesDone >= 5 ? '¡TODOS!' : 'JEFE ' + (run.bossesDone + 1) + ' EN ' + Math.ceil(run.bossCd/60) + 's'; vc = '#ff8f9a'; }
     else { const Z = run.zone, wait = Math.ceil((60*25 - run.t)/60); v = 'VIVOS ' + (enemies.length + (player.dead ? 0 : 1)) + (wait > 0 ? '' : ' · ZONA'); vc = wait > 0 ? '#d9c4ff' : '#ff8fe0'; if (wait > 0) label('zona en ' + wait + 's', px2 + pw2 - 10, py2 + 18, '10px system-ui', '#b4bfd6', 'right', 0); }
     label(v, px2 + pw2 - 10, py2 + 20, 'bold 14px system-ui', vc, 'right', 0);
@@ -2323,7 +2354,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v29', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v30', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2377,11 +2408,12 @@ function modeIcon(id, x, y, r, col){
   ctx.save(); ctx.translate(x, y); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round'; 
   if (id === 'infinito'){ ctx.beginPath(); for (let i = 0; i <= 48; i++){ const a = i/48*6.2832; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a)*r*1.35, Math.sin(a)*Math.cos(a)*r*1.25); } ctx.stroke(); }
   else if (id === 'reloj'){ ctx.beginPath(); ctx.arc(0, 1, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 1); ctx.lineTo(0, -r*.6); ctx.moveTo(0, 1); ctx.lineTo(r*.5, r*.25); ctx.moveTo(-r*.3, -r - 4); ctx.lineTo(r*.3, -r - 4); ctx.stroke(); }
+  else if (id === 'oleadas'){ for (let k = 0; k < 3; k++){ ctx.beginPath(); for (let i = 0; i <= 16; i++){ const x = -r*1.2 + i/16*r*2.4; ctx[i ? 'lineTo' : 'moveTo'](x, (k - 1)*r*.65 + Math.sin(i/16*12.5 + k)*r*.22); } ctx.stroke(); } }
   else if (id === 'jefes'){ ctx.beginPath(); ctx.moveTo(-r, r*.7); ctx.lineTo(-r, -r*.6); ctx.lineTo(-r*.5, -r*.05); ctx.lineTo(0, -r*.9); ctx.lineTo(r*.5, -r*.05); ctx.lineTo(r, -r*.6); ctx.lineTo(r, r*.7); ctx.closePath(); ctx.globalAlpha = .22; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); }
   else { ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r*.5, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 7); ctx.fill(); ctx.beginPath(); for (let k = 0; k < 4; k++){ const a = k*Math.PI/2; ctx.moveTo(Math.cos(a)*r*.8, Math.sin(a)*r*.8); ctx.lineTo(Math.cos(a)*(r + 6), Math.sin(a)*(r + 6)); } ctx.stroke(); }
   ctx.restore();
 }
-function recText(id){ if (id === 'infinito') return bestScore ? 'Récord ' + bestScore : 'Sin récord'; const v = records[id]; return v ? (id === 'reloj' ? 'Récord ' + v : 'Mejor ' + fmtTime(v)) : 'Sin récord'; }
+function recText(id){ if (id === 'infinito') return bestScore ? 'Récord ' + bestScore : 'Sin récord'; const v = records[id]; if (id === 'oleadas') return v ? 'Mejor: ola ' + v : 'Sin récord'; return v ? (id === 'reloj' ? 'Récord ' + v : 'Mejor ' + fmtTime(v)) : 'Sin récord'; }
 function modeCard(id, x, y, w, h, compact){
   const M = MODES[id], on = id === modeId, h0 = hov(x, y, w, h);
   panel(x, y, w, h, 14, on ? M.col : h0 ? '#4a5a82' : undefined);
@@ -2465,7 +2497,7 @@ function menuWide(){
   let y = Math.max(22, H*.05);
   nameField(rx, y, rw - 108, 48); btn(rx + rw - 100, y, 100, 48, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 13, r: 12}); y += 48 + 22;
   label('MODO DE JUEGO', rx + 2, y, 'bold 11px system-ui', UI.dimmer, 'left', 0); y += 10;
-  const rh = Math.max(54, Math.min(76, (H - y - 268)/4 - 8));
+  const rh = Math.max(46, Math.min(76, (H - y - 268)/5 - 8));
   MODE_IDS.forEach(id => { modeRow(id, rx, y, rw, rh); y += rh + 8; });
   btn(rx, y, rw, 42, 'Personalizar · ' + MAP.name + ' · ' + SIZES[sizeId].name + ' · ' + DIFFS[diffId].name + ' · IA ' + AIS[aiId].name + '  ›', () => { menuPage = 'setup'; }, {primary: false, font: 12, r: 12}); y += 42 + 12;
   btn(rx, y, rw, 64, 'JUGAR', () => startGame(), {font: 28, r: 16, pulse: true}); y += 64 + 12;
@@ -2558,9 +2590,9 @@ function menuScreen(cx, small){
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
-    const row = W >= 620, gap = 10, cw = row ? Math.min(158, (W - 24 - gap*3)/4) : Math.min(170, (W - 24 - gap)/2), ch = small ? 74 : 152, cols = row ? 4 : 2, rowsN = row ? 1 : 2, x0 = cx - (cols*cw + (cols - 1)*gap)/2;
-    MODE_IDS.forEach((id, i) => modeCard(id, x0 + (i%cols)*(cw + gap), y + Math.floor(i/cols)*(ch + gap), cw, ch, small));
-    y += rowsN*ch + (rowsN - 1)*gap + (small ? 10 : 16);
+    const row = W >= 620, gap = 10, cw = row ? Math.min(158, (W - 24 - gap*4)/5) : Math.min(170, (W - 24 - gap)/2), cmp = small || (!row && H < 900), ch = cmp ? 74 : 152, cols = row ? 5 : 2, rowsN = row ? 1 : 3, x0 = cx - (cols*cw + (cols - 1)*gap)/2;
+    MODE_IDS.forEach((id, i) => modeCard(id, x0 + (i%cols)*(cw + gap), y + Math.floor(i/cols)*(ch + gap), cw, ch, cmp));
+    y += rowsN*ch + (rowsN - 1)*gap + (cmp ? 10 : 16);
     const chipW = Math.min(W - 24, 470);
     btn(cx - chipW/2, y, chipW, 36, 'Personalizar · ' + MAP.name + ' · ' + SIZES[sizeId].name + ' · ' + DIFFS[diffId].name + ' · IA ' + AIS[aiId].name + '  ›', () => { menuPage = 'setup'; }, {primary: false, font: 12, r: 12}); y += 36 + (small ? 10 : 14);
     const bh = small ? 46 : 58, jw = small ? 200 : 260, nA = Object.keys(achDone).length, tcol = {col: UI.gold, primary: !tutDone, font: small ? 12 : 13, r: 10};
