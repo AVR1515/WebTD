@@ -11,7 +11,7 @@ NET.COLORS = ['#ff5f6d', '#ffa94d', '#b58bff', '#7dff9a', '#ff8fe0', '#ffe14a', 
 NET.defaultUrl = () => {
   try { const s = localStorage.getItem('ns_srv'); if (s) return s; } catch (e) {}
   if (/^https?:$/.test(location.protocol) && !/github\.io|claude\.ai|usercontent|artifact/i.test(location.host)) return location.host;
-  return '';
+  return 'neon-siege-wgwp.onrender.com';
 };
 NET.wsUrl = s => {
   s = (s || '').trim(); if (!s) return '';

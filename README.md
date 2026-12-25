@@ -27,3 +27,5 @@ El servidor es un único proceso Node (`server.js`) que sirve el juego y las sal
 - **Docker / VPS:** `docker build -t neon-siege . && docker run -p 8080:8080 neon-siege`.
 - **Jugar desde GitHub Pages:** abre ONLINE y escribe en *Servidor* `TU-APP.onrender.com`. Para que solo tu web pueda conectarse, define `ALLOWED_ORIGINS=https://avr1515.github.io`.
 - Comprobación: `GET /health` devuelve `{"ok":true,"rooms":N}`.
+
+**Servidor desplegado:** https://neon-siege-wgwp.onrender.com (Render, plan gratuito, se despliega solo con cada push a `main`). Abre esa URL, pulsa ONLINE y juega; desde GitHub Pages escribe `neon-siege-wgwp.onrender.com` en *Servidor*.
