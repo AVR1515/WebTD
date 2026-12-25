@@ -8,6 +8,8 @@
 - **Online:** https://neon-siege-wgwp.onrender.com (servidor de salas en Render, plan gratuito: tarda ~30 s en despertar)
 - **Continuar el proyecto:** lee [`docs/CONTINUAR.md`](docs/CONTINUAR.md) (guía de relevo) y [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 
+**Versión actual: v2.0.0** (se muestra en el juego, abajo a la derecha). Historial en [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Resumen de funciones
 - 27 naves (1 base + 6 de nivel I + 20 de evolución), cada una con poder y color propios. **Empiezas solo con la Básica**: las demás se desbloquean al derrotar rivales que las usen.
 - Modos: Infinito, Contrarreloj, Cacería de jefes, Último en pie, Oleadas, Equipos y Laboratorio (probar cualquier nave).

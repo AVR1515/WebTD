@@ -1,0 +1,32 @@
+# Changelog
+
+Formato de versión: **MAYOR.MENOR.PARCHE** (p. ej. `v2.0.0`).
+- **MAYOR**: cambio grande de producto (rediseño completo, nueva identidad, cambio incompatible).
+- **MENOR**: función o contenido nuevo (modo, naves, online…).
+- **PARCHE**: correcciones y ajustes pequeños.
+
+La versión se ve en el juego (esquina inferior derecha del menú, pausa y pantalla de inicio: `WebTD v2.0.0 · build 61`) y en `GET /health` del servidor. «build» es el número de compilación interna histórico (v1–v61) anterior a este versionado; a partir de ahora cada cambio sube la versión semántica y el build.
+
+Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
+
+## [2.0.0] — build 61 — 2026-12-25
+Rediseño completo y nueva identidad.
+- Nombre **WebTD**, logotipo, paleta, iconos, banner y pantalla de inicio (build 60).
+- Interfaz futurista: paneles/botones angulares con neón, tipografías Rajdhani/Orbitron, fondo espacial animado, sonidos de interfaz (build 59).
+- Barra superior y fondo uniformes en todas las páginas y en el laboratorio (build 61).
+- Versión visible en el juego y versionado semántico.
+
+## [1.2.1] — build 58
+- Revisión general (QA): corregidos solapes de menús en móvil/iPad, selector de evolución inalcanzable en móvil vertical, «Borrar progreso» ahora borra también naves.
+
+## [1.2.0] — builds 51–57
+- Árbol reducido a 27 naves con poderes únicos; 10 poderes nuevos (vampiro, bumerán, sombra, inferno, minador, láser, glacial, espinas, marcador, impacto).
+- Cascos propios, equilibrio por duelos con semilla, descripciones de poderes.
+- Naves bloqueadas: se desbloquean al derrotar rivales; selector de nave en el lobby; color por nave.
+- Equipos online.
+
+## [1.1.0] — builds 47–50
+- Multijugador online (anfitrión autoritativo + servidor relé), reconexión, despliegue en Render.
+
+## [1.0.0] — builds 1–46
+- Juego completo para un jugador: clases y evolución, jefes, mapas y eventos, 7 modos, IA con dificultades, logros, desafíos diarios, tutorial, hangar de cosméticos, sonido y música, controles móviles/mando, accesibilidad, PWA offline (iPad), inglés, exportar/importar progreso.

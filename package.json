@@ -1,6 +1,6 @@
 {
   "name": "webtd-server",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Servidor de salas y archivos estaticos para WebTD (multijugador online)",
   "main": "server.js",
   "scripts": { "start": "node server.js" },

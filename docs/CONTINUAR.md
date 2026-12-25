@@ -1,12 +1,12 @@
 # Guía para continuar WebTD
 
-Estado: **v61**, rama `main`. El juego está completo y estable según las pruebas automáticas; **nunca lo ha jugado una persona de principio a fin** (ver «Sin verificar»).
+Estado: **v2.0.0** (build 61), rama `main`. El juego está completo y estable según las pruebas automáticas; **nunca lo ha jugado una persona de principio a fin** (ver «Sin verificar»).
 
 ## Primeros pasos
 1. `git clone https://github.com/AVR1515/WebTD && cd WebTD && npm install && node server.js` → http://localhost:8080
 2. Lee `docs/ARQUITECTURA.md` y el final de `ROADMAP.md`.
 3. Antes de cada cambio: `node --check game.js`; después, `tests/` (ver `tests/README.md`).
-4. Al publicar: sube la versión (`label('vNN')`, cabecera, `CACHE` en `sw.js`), commit y `git push origin main`. GitHub Pages sirve el cliente; Render redespliega el servidor solo con cada push.
+4. Al publicar: sigue el versionado de `CHANGELOG.md` (sube `VERSION`/`BUILD` en `game.js`, `package.json`, `CACHE` en `sw.js`, añade entrada al changelog), commit, `git tag vX.Y.Z` y `git push origin main --tags`. GitHub Pages sirve el cliente; Render redespliega el servidor solo con cada push.
 
 ## Sin verificar (hazlo primero si puedes)
 - Audio real (solo comprobado que no lanza errores), mando físico, iPad/iPhone reales (solo emulados), online con personas reales y latencia real.
@@ -31,4 +31,4 @@ Estado: **v61**, rama `main`. El juego está completo y estable según las prueb
 - Render gratis duerme el servicio tras inactividad: la primera conexión tarda.
 
 ## Historial resumido
-v1–v46 base, modos, jefes, PWA, accesibilidad · v47–v50 online y Render · v51–v57 árbol de 27 naves, poderes, cascos y desbloqueo · v56 equipos online · v58 revisión QA · v59 rediseño de interfaz · v60 identidad WebTD · v61 interfaz uniforme. Detalle por versión: mensajes de commit y `ANALISIS_NAVES.md`.
+v1–v46 base, modos, jefes, PWA, accesibilidad · v47–v50 online y Render · v51–v57 árbol de 27 naves, poderes, cascos y desbloqueo · v56 equipos online · v58 revisión QA · v59 rediseño de interfaz · v60 identidad WebTD · v61 interfaz uniforme (= v2.0.0). Detalle por versión: mensajes de commit y `ANALISIS_NAVES.md`.

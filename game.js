@@ -1,4 +1,5 @@
-// WebTD - v61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
+// WebTD v2.0.0 (build 61): versión visible en el juego, CHANGELOG y versionado semántico.
+// build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
 // v58: revisión general (menús en móvil, evolución en vertical, borrar progreso incluye naves).
@@ -42,6 +43,9 @@
 // v14: HUD estilo videojuego.
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
+// Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
+const VERSION = '2.0.0', VERSION_TAG = 'v' + VERSION, BUILD = 61;
+window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 // v59: tipografía futurista (Rajdhani para la interfaz, Orbitron para títulos) sin tocar el resto del código
@@ -2847,7 +2851,7 @@ function drawSplash(){
   const R = Math.min(W, H)*.16*(.6 + .4*ease); ctx.globalAlpha = a*ease; logoMark(ctx, cx, cy - R*.25, R);
   ctx.globalAlpha = a*Math.max(0, Math.min(1, (e - 500)/600)); const ts = Math.min(60, W/10); drawTitle(cx, cy + R + ts*1.4, ts, 'center', true);
   const sy = ((e/900) % 1)*H; const sg = ctx.createLinearGradient(0, sy - 30, 0, sy + 30); sg.addColorStop(0, 'rgba(25,198,255,0)'); sg.addColorStop(.5, 'rgba(25,198,255,.12)'); sg.addColorStop(1, 'rgba(25,198,255,0)'); ctx.globalAlpha = a; ctx.fillStyle = sg; ctx.fillRect(0, sy - 30, W, 60);
-  const bw = Math.min(260, W*.6); bar(cx - bw/2, H*.8, bw, 8, e/1900, BRAND.cyan, BRAND.orange); label('INICIANDO SISTEMAS…', cx, H*.8 + 28, 'bold 11px system-ui', 'rgba(170,215,255,.7)', 'center', 0);
+  const bw = Math.min(260, W*.6); bar(cx - bw/2, H*.8, bw, 8, e/1900, BRAND.cyan, BRAND.orange); label('INICIANDO SISTEMAS…', cx, H*.8 + 28, 'bold 11px system-ui', 'rgba(170,215,255,.7)', 'center', 0); label(VERSION_TAG, cx, H*.8 + 48, 'bold 11px system-ui', 'rgba(170,215,255,.45)', 'center', 0);
   ctx.restore();
 }
 let _hk = '', _hkNow = '';
@@ -2937,6 +2941,7 @@ function drawOverlay(){
     ctx.fillStyle = 'rgba(4,6,18,.7)'; ctx.fillRect(0, 0, W, H);
     const pw = Math.min(380, W - 24), ph = small ? 236 : 430, px = cx - pw/2, py = Math.max(8, H/2 - ph/2);
     panel(px, py, pw, ph, 18, 'rgba(150,172,214,.4)');
+    label(VERSION_TAG, W - 12, H - 10, '12px system-ui', 'rgba(190,210,240,.5)', 'right', 0);
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowOffsetY = 3; label('PAUSA', cx, py + (small ? 40 : 56), 'bold ' + (small ? 30 : 38) + 'px system-ui', '#fff', 'center', 0); ctx.restore();
     let y = py + (small ? 52 : 76);
     if (!small){
@@ -2958,7 +2963,7 @@ function drawOverlay(){
   drawMenuBg();
   { const e = pageE(); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e)*16); menuScreen(cx, small); ctx.restore(); }
   drawSplash();
-  label('v61', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('WebTD ' + VERSION_TAG + ' · build ' + BUILD, W - 12, H - 10, '12px system-ui', 'rgba(190,210,240,.6)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();

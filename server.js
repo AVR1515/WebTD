@@ -7,7 +7,7 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const PUBLIC = new Set(['index.html', 'game.js', 'net.js', 'i18n_en.js', 'manifest.webmanifest', 'sw.js']);
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || '/').split('?')[0]); if (p === '/') p = '/index.html';
-  if (p === '/health'){ res.writeHead(200, {'content-type': 'application/json'}); res.end(JSON.stringify({ok: true, rooms: rooms.size})); return; }
+  if (p === '/health'){ res.writeHead(200, {'content-type': 'application/json'}); res.end(JSON.stringify({ok: true, rooms: rooms.size, version: require('./package.json').version})); return; }
   const rel = path.normalize(p).replace(/^[\\/]+/, '');
   if (!(PUBLIC.has(rel) || /^(icons\/[\w.-]+\.png|fonts\/[\w.-]+\.woff2)$/.test(rel))){ res.writeHead(404); res.end('no'); return; }
   fs.readFile(path.join(ROOT, rel), (err, buf) => { if (err){ res.writeHead(404); res.end('no'); return; } res.writeHead(200, {'content-type': TYPES[path.extname(rel)] || 'application/octet-stream', 'cache-control': 'no-cache'}); res.end(buf); });
