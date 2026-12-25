@@ -1,4 +1,5 @@
-// Neon Siege - v44: música por modo y por jefe, sonidos por tipo de arma, avisos con sonido (jefe cerca, vida baja, zona, habilidad lista).
+// Neon Siege - v45: pantalla Datos y rendimiento (calidad gráfica auto/alta/baja, exportar e importar progreso).
+// v44: música por modo y por jefe, sonidos por tipo de arma, avisos con sonido (jefe cerca, vida baja, zona, habilidad lista).
 // v43: historial de partidas y récords por modo (pantalla Récords), título del árbol ajustado a móviles.
 // v42: accesibilidad (modo daltónico, tamaño de texto, sin temblor, sin destellos).
 // v41: teclas configurables (pantalla Controles) y soporte de mando (gamepad) en menús y partida.
@@ -30,7 +31,9 @@
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
-let quality = 2, dpr = 1, showStats = false, BIG = false;
+let qSet = (() => { try { return localStorage.getItem('ns_q') || 'auto'; } catch(e){ return 'auto'; } })();
+let quality = qSet === 'low' ? 1 : (qSet === 'auto' && (navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2)) ? 1 : 2, dpr = 1, showStats = false, BIG = false;
+function setQuality(q){ qSet = q; try { localStorage.setItem('ns_q', q); } catch(e){} quality = q === 'low' ? 1 : 2; slowFrames = 0; resize(); }
 const coarse = (() => { try { return navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches; } catch(e){ return false; } })();
 let touchMode = coarse, STICK_R = 60;
 function resize(){
@@ -541,7 +544,7 @@ addEventListener('keydown', e => {
       else if (e.key === 'ArrowRight') setMode(cyc(MODE_IDS, modeId, 1));
       else if (e.key === 'Backspace'){ playerName = playerName.slice(0, -1); }
       else if (e.key.length === 1 && /[\p{L}\p{N} _-]/u.test(e.key) && playerName.length < 12){ playerName += e.key; }
-    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar' || menuPage === 'desafios' || menuPage === 'modos' || menuPage === 'controles' || menuPage === 'acces' || menuPage === 'records'){
+    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar' || menuPage === 'desafios' || menuPage === 'modos' || menuPage === 'controles' || menuPage === 'acces' || menuPage === 'records' || menuPage === 'datos'){
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
     } else {
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
@@ -2820,7 +2823,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v44', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v45', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -3068,6 +3071,38 @@ function menuLobby(){
     uiButtons.push({x: px - 34, y: py - 34, w: 68, h: 68, fn: () => { menuPage = 'hangar'; hangarMsg = null; }}); }
   { const fw = 270, fy = H - 30 - 46; nameField(hx - fw/2, fy, fw, 46); }
 }
+let dataMsg = '';
+const NS_KEYS = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k && k.startsWith('ns_')) o[k] = localStorage.getItem(k); } } catch(e){} return o; };
+function exportProgress(){
+  const txt = JSON.stringify({game: 'neon-siege', v: 1, date: new Date().toISOString(), data: NS_KEYS()});
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'application/json'})); a.download = 'neon-siege-progreso.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); dataMsg = 'Archivo neon-siege-progreso.json generado.'; } catch(e){ dataMsg = 'No se pudo crear el archivo.'; }
+  try { if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => { dataMsg += ' También copiado al portapapeles.'; }, () => {}); } catch(e){}
+}
+function applyImport(txt){
+  let j; try { j = JSON.parse(txt); } catch(e){ dataMsg = 'El archivo no es válido.'; return; }
+  if (!j || j.game !== 'neon-siege' || !j.data || typeof j.data !== 'object'){ dataMsg = 'Ese archivo no es un progreso de Neon Siege.'; return; }
+  let n = 0; try { for (const k in j.data) if (/^ns_[a-z0-9_]+$/.test(k) && typeof j.data[k] === 'string'){ localStorage.setItem(k, j.data[k]); n++; } } catch(e){ dataMsg = 'No se pudo guardar.'; return; }
+  dataMsg = 'Importado (' + n + ' datos). Recargando…'; setTimeout(() => location.reload(), 700);
+}
+function importProgress(){
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json,text/plain'; inp.style.display = 'none';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f){ return; } const r = new FileReader(); r.onload = () => applyImport(String(r.result)); r.readAsText(f); inp.remove(); };
+  document.body.appendChild(inp); inp.click();
+}
+function pasteImport(){ let v = null; try { v = prompt('Pega aquí el progreso copiado:'); } catch(e){} if (v) applyImport(v); else dataMsg = 'Pegado cancelado (o bloqueado por el navegador).'; }
+function dataPage(cx, y, small){
+  label('DATOS Y RENDIMIENTO', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 20 : 34;
+  const w = Math.min(W - 24, 480), rh = small ? 44 : 56, x0 = cx - w/2, rows = 4;
+  panel(x0, y, w, rows*rh + 12, 16);
+  const row = (i, name, sub, fn2) => { const yy = y + 6 + i*rh; label(name, x0 + 18, yy + rh/2 - 2, 'bold 14px system-ui', UI.text, 'left', 0); label(sub, x0 + 18, yy + rh/2 + 14, '11px system-ui', UI.dimmer, 'left', 0); fn2(yy, x0 + w - 18); if (i < rows - 1){ ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x0 + 14, yy + rh - 1, w - 28, 1); } };
+  row(0, 'Calidad gráfica', 'Auto baja los efectos si va lento', (yy, rx2) => seg(rx2 - 105, yy + rh/2 - 16, ['auto', 'high', 'low'], id => ({auto: 'Auto', high: 'Alta', low: 'Baja'})[id], qSet, setQuality, () => UI.gold, 210));
+  row(1, 'Copia de seguridad', 'Guarda tu progreso en un archivo', (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'EXPORTAR', exportProgress, {col: UI.green, font: 12, r: 10}));
+  row(2, 'Restaurar copia', 'Desde archivo o pegando el texto', (yy, rx2) => { btn(rx2 - 170, yy + rh/2 - 17, 108, 34, 'ARCHIVO', importProgress, {col: '#3b82f6', font: 12, r: 10}); btn(rx2 - 56, yy + rh/2 - 17, 56, 34, 'PEGAR', pasteImport, {col: '#3b82f6', font: 11, r: 10}); });
+  row(3, 'Borrar progreso', 'Récords, logros, estadísticas', (yy, rx2) => { const armed = resetArm > 0 && performance.now() - resetArm < 3000; btn(rx2 - 170, yy + rh/2 - 17, 170, 34, armed ? '¿SEGURO? PULSA OTRA VEZ' : 'BORRAR PROGRESO', () => { if (armed){ achDone = {}; lstats = {}; records = {}; hist = []; bestScore = 0; tutDone = false; adapt = 0; for (const k of ['ns_ach', 'ns_stats', 'ns_rec', 'ns_best', 'ns_tut', 'ns_adapt', 'ns_hist']) try { localStorage.removeItem(k); } catch(e){} resetArm = 0; dataMsg = 'Progreso borrado.'; } else resetArm = performance.now(); }, {col: UI.red, font: armed ? 10 : 12, r: 10}); });
+  y += rows*rh + 12 + 12;
+  if (dataMsg){ wrapText(dataMsg, w, '12px system-ui').slice(0, 2).forEach((l, i) => label(l, cx, y + 10 + i*16, '12px system-ui', '#ffc83d', 'center', 0)); y += 36; }
+  btn(cx - 100, Math.min(y + 8, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'ajustes'; }, {primary: false, font: 16, r: 14});
+}
 function accPage(cx, y, small){
   label('ACCESIBILIDAD', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 20 : 34;
   const w = Math.min(W - 24, 480), rh = small ? 44 : 56, x0 = cx - w/2, rows = 4;
@@ -3197,7 +3232,7 @@ function settingsPage(cx, y, small){
   row(1, 'Efectos de sonido', (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', muted ? 'no' : 'si', id => { muted = id === 'no'; saveAudioPrefs(); }, id => id === 'si' ? UI.green : UI.red, 150));
   row(2, 'Música', (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', musicOn ? 'si' : 'no', id => { musicOn = id === 'si'; saveAudioPrefs(); }, id => id === 'si' ? UI.green : UI.red, 150));
   row(3, 'Dificultad adaptativa' + (adaptOn && adapt ? ' (' + (adapt > 0 ? '+' : '') + adapt + ')' : ''), (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', adaptOn ? 'si' : 'no', id => setAdaptOn(id === 'si'), id => id === 'si' ? UI.green : UI.red, 150));
-  row(4, 'Datos guardados', (yy, rx2) => { const armed = performance.now() - resetArm < 3000; btn(rx2 - 170, yy + rh/2 - 17, 170, 34, armed ? '¿SEGURO? PULSA OTRA VEZ' : 'BORRAR PROGRESO', () => { if (armed){ achDone = {}; lstats = {}; records = {}; hist = []; try { localStorage.removeItem('ns_hist'); } catch(e){} bestScore = 0; tutDone = false; adapt = 0; for (const k of ['ns_ach', 'ns_stats', 'ns_rec', 'ns_best', 'ns_tut', 'ns_adapt']) try { localStorage.removeItem(k); } catch(e){} resetArm = 0; } else resetArm = performance.now(); }, {col: UI.red, font: armed ? 10 : 12, r: 10}); });
+  row(4, 'Datos y rendimiento', (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'CALIDAD · COPIA  ›', () => { menuPage = 'datos'; dataMsg = ''; }, {col: '#14b8a6', font: 12, r: 10}));
   row(5, 'Controles' + (pad.on ? ' · mando conectado' : ''), (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'TECLAS Y MANDO  ›', () => { menuPage = 'controles'; rebinding = null; rebindMsg = ''; }, {col: '#3b82f6', font: 12, r: 10}));
   row(6, 'Accesibilidad', (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'OPCIONES  ›', () => { menuPage = 'acces'; }, {col: '#8b5cf6', font: 12, r: 10}));
   y += rows*rh + 12 + 14;
@@ -3234,6 +3269,7 @@ function menuScreen2(cx, small){
   if (menuPage === 'ajustes'){ settingsPage(cx, y, small); return; }
   if (menuPage === 'modos'){ modesPage(cx, y, small); return; }
   if (menuPage === 'controles'){ controlsPage(cx, y, small); return; }
+  if (menuPage === 'datos'){ dataPage(cx, y, small); return; }
   if (menuPage === 'acces'){ accPage(cx, y, small); return; }
   if (menuPage === 'hangar'){ hangarPageUI(cx, y, small); return; }
   if (menuPage === 'desafios'){ dailyPageUI(cx, y, small); return; }
@@ -3269,7 +3305,7 @@ function loop(now){
   lastCost.u = t1 - t0; lastCost.d = t2 - t1;
   // calidad adaptativa: si el coste sostenido supera ~22 ms, baja resolución y efectos
   emaMs += ((t2 - t0) - emaMs) * .05;
-  if (quality >= 2 && emaMs > 22){ if (++slowFrames > 90){ quality = 1; resize(); slowFrames = 0; } } else slowFrames = 0;
+  if (qSet === 'auto' && quality >= 2 && emaMs > 22){ if (++slowFrames > 90){ quality = 1; resize(); slowFrames = 0; } } else slowFrames = 0;
 }
 function drawStats(){
   const lines = ['FPS ' + fpsEma.toFixed(0) + ' · upd ' + lastCost.u.toFixed(1) + ' ms · dib ' + lastCost.d.toFixed(1) + ' ms', 'balas ' + bullets.length + ' · drones ' + drones.length + ' · formas ' + shapes.length, 'partíc. ' + particles.length + ' · anillos ' + rings.length, 'calidad ' + (quality >= 2 ? 'alta' : 'baja') + ' · dpr ' + dpr.toFixed(1)];
