@@ -75,6 +75,14 @@ const EN_EXACT = {
 'Elimina a 1000 rivales.':'Eliminate 1000 rivals.','Elimina a 250 rivales.':'Eliminate 250 rivals.','Elimina a 5 rivales Maestro.':'Eliminate 5 Master rivals.','Elimina a 50 rivales.':'Eliminate 50 rivals.','Elimina a un rival.':'Eliminate a rival.','Gana 1000 créditos en total.':'Earn 1000 credits in total.','Gana 5 partidas de modos con final.':'Win 5 runs in finite modes.','Gana 5000 créditos en total.':'Earn 5000 credits in total.','Gana el modo Cacería de jefes.':'Win Boss Hunt mode.','Gana el modo Último en pie.':'Win Last Standing mode.','Gana los 3 modos con final.':'Win all 3 finite modes.',
 'Gana un modo con final contra IA Maestro.':'Win a finite mode against Master AI.','Gana un modo con final en dificultad Difícil.':'Win a finite mode on Hard difficulty.','Gana una partida del modo Equipos.':'Win a Teams match.','Juega 2 horas en total.':'Play 2 hours in total.','Juega 30 minutos en total.':'Play 30 minutes in total.','Juega en los 4 tamaños de mapa.':'Play on all 4 map sizes.','Juega en los 5 mapas.':'Play on all 5 maps.','Llega a la oleada 10 en el modo Oleadas.':'Reach wave 10 in Waves mode.','Llega a una clase de 4.º nivel.':'Reach a tier-4 class.','Llega al nivel de piloto 10.':'Reach pilot level 10.','Llega al nivel de piloto 5.':'Reach pilot level 5.','Supera un evento.':'Clear an event.','Usa una habilidad.':'Use an ability.',
 // --- misc ---
+'NAVES':'SHIPS',
+'¡NAVE DESBLOQUEADA!':'SHIP UNLOCKED!',
+'Ya puedes elegirla en NAVES y evolucionar a ella':'You can now pick it in SHIPS and evolve into it',
+'BLOQUEADA':'LOCKED',
+'EN USO':'IN USE',
+'ELEGIR':'PICK',
+'Color de la nave':'Ship color',
+'Sin naves desbloqueadas aquí: derrota rivales con otras naves':'No unlocked ships here: defeat rivals flying other ships',
 'Doble cañón: más cadencia que el básico.':'Twin cannons: faster fire than the basic ship.',
 'Disparo rápido y certero de largo alcance.':'Fast, accurate long-range shot.',
 'Abanico corto de tres balas.':'Short fan of three bullets.',
@@ -105,6 +113,7 @@ const EN_EXACT = {
 };
 // fragmentos: se aplican por sustitución en textos dinámicos (orden: más largos primero)
 const EN_FRAG = [
+  [' desbloqueadas · derrota a una nave rival para conseguirla',' unlocked · defeat a rival ship to get it'], [' naves',' ships'],
 ['Reconectando (','Reconnecting ('],
 ['ONLINE · SALA ','ONLINE · ROOM '],[' jugadores',' players'],[' se unió',' joined'],[' salió',' left'],
 ['Personalizar · ','Customize · '],

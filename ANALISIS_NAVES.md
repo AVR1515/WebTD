@@ -70,3 +70,9 @@ Total: 23 clases (Básico + 22). Usan cascos ya existentes (aún sin diseño pro
 - Medido en duelos 1v1 entre las 17 clases finales (IA Veterano, nivel 20): la dispersión de victorias pasó de σ=22 puntos (rango 3–81 %) a σ=8 (rango 38–66 %). Con pocos duelos por pareja hay ruido de ±9 puntos, así que el resultado es aproximado.
 - La IA ahora puede tener una distancia preferida por clase (`pref`): Inferno, Minador y Láser la usan; las naves de corto alcance no esquivan balas para poder acercarse.
 - El panel del laboratorio muestra una descripción de cada poder.
+
+## v54: naves bloqueadas
+- Solo `Básico` está desbloqueada al inicio. Al derrotar a un rival que vuela una nave, esa nave se desbloquea (guardado en `ns_ships`).
+- En el lobby aparece la nave elegida (flechas ◀ ▶ o pestaña NAVES); la partida empieza con ella.
+- La evolución solo ofrece naves desbloqueadas. Laboratorio, tutorial y online las tienen todas abiertas.
+- Cada nave tiene su color; balas, drones, rayos y anillos de habilidad usan el color de la nave (la pintura "Color de la nave" es la predeterminada; otras pinturas del hangar lo sustituyen).

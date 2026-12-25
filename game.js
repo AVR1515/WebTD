@@ -1,4 +1,5 @@
-// Neon Siege - v53: cascos propios para los 6 poderes nuevos, equilibrio (BAL aplicado de verdad), IA con distancia preferida.
+// Neon Siege - v54: naves bloqueadas (se desbloquean derrotándolas), nave elegida en el lobby, color propio por nave.
+// v53: cascos propios para los 6 poderes nuevos, equilibrio (BAL aplicado de verdad), IA con distancia preferida.
 // v52: 6 poderes nuevos (vampiro, búmeran, sombra, lanzallamas, minas, láser).
 // v51: árbol reducido a 18 clases (ver ANALISIS_NAVES.md).
 // v48: online pulido (sonidos ajenos, reconexión, límites).
@@ -173,7 +174,7 @@ const prof = Object.assign({cr: 0, xp: 0, owned: {}, eq: {}, daily: null, claime
 prof.owned = prof.owned || {}; prof.claimed = prof.claimed || {}; prof.eq = Object.assign({paint: 'cian', trail: 'auto', fx: 'std', badge: 'none'}, prof.eq || {});
 function saveProf(){ saveJ('ns_prof', prof); }
 const COSM = {
-  paint: [{id: 'cian', name: 'Cian neón', price: 0, col: '#19c6ff'}, {id: 'carbon', name: 'Carbón', price: 100, col: '#7c8bad'}, {id: 'carmesi', name: 'Carmesí', price: 150, col: '#ff4d6d'}, {id: 'esmeralda', name: 'Esmeralda', price: 150, col: '#2fd67b'}, {id: 'violeta', name: 'Violeta', price: 150, col: '#9b6dff'}, {id: 'naranja', name: 'Ámbar', price: 180, col: '#ff8a2b'}, {id: 'magenta', name: 'Magenta', price: 200, col: '#ff5fd0'}, {id: 'hielo', name: 'Hielo', price: 250, col: '#d7f3ff'}, {id: 'oro', name: 'Oro', price: 350, col: '#ffc83d'}],
+  paint: [{id: 'cian', name: 'Color de la nave', price: 0, col: '#19c6ff'}, {id: 'carbon', name: 'Carbón', price: 100, col: '#7c8bad'}, {id: 'carmesi', name: 'Carmesí', price: 150, col: '#ff4d6d'}, {id: 'esmeralda', name: 'Esmeralda', price: 150, col: '#2fd67b'}, {id: 'violeta', name: 'Violeta', price: 150, col: '#9b6dff'}, {id: 'naranja', name: 'Ámbar', price: 180, col: '#ff8a2b'}, {id: 'magenta', name: 'Magenta', price: 200, col: '#ff5fd0'}, {id: 'hielo', name: 'Hielo', price: 250, col: '#d7f3ff'}, {id: 'oro', name: 'Oro', price: 350, col: '#ffc83d'}],
   trail: [{id: 'auto', name: 'Automática', price: 0, desc: 'Según tu rama', col: '#4fd8ff'}, {id: 'chispa', name: 'Chispas', price: 200, col: '#ffd84a'}, {id: 'hielo', name: 'Escarcha', price: 200, col: '#9fe8ff'}, {id: 'plasma', name: 'Plasma', price: 250, col: '#6dff9a'}, {id: 'fuego', name: 'Fuego', price: 300, col: '#ff7a2b'}, {id: 'nova', name: 'Nova', price: 350, col: '#ff8fe0'}, {id: 'arcoiris', name: 'Arcoíris', price: 600, col: 'rainbow'}],
   fx: [{id: 'std', name: 'Estándar', price: 0, col: '#4fd8ff'}, {id: 'oro', name: 'Lluvia de oro', price: 250, col: '#ffd84a'}, {id: 'fuego', name: 'Inferno', price: 300, col: '#ff6a3d'}, {id: 'cuantico', name: 'Cuántica', price: 350, col: '#b58bff'}, {id: 'nova', name: 'Supernova', price: 450, col: '#fff2a8'}],
   badge: [{id: 'none', name: 'Sin insignia', price: 0, sym: ''}, {id: 'star', name: 'Estrella', price: 100, sym: '★'}, {id: 'spark', name: 'Destello', price: 150, sym: '✦'}, {id: 'bolt', name: 'Rayo', price: 200, sym: '⚡'}, {id: 'skull', name: 'Calavera', price: 200, sym: '☠'}, {id: 'gem', name: 'Gema', price: 300, sym: '❖'}, {id: 'crown', name: 'Corona', price: 400, sym: '♛'}],
@@ -181,7 +182,24 @@ const COSM = {
 const COSM_TABS = [['paint', 'PINTURA'], ['trail', 'ESTELA'], ['fx', 'EXPLOSIÓN'], ['badge', 'INSIGNIA']];
 const cosmItem = (kind, id) => COSM[kind].find(c => c.id === id) || COSM[kind][0];
 const isOwned = (kind, id) => cosmItem(kind, id).price === 0 || !!prof.owned[kind + ':' + id];
-const paintCol = () => cosmItem('paint', prof.eq.paint).col;
+// v54: naves bloqueadas (se desbloquean al derrotarlas) y color propio por nave
+let shipsOwn = loadJ('ns_ships'); shipsOwn.base = 1;
+let selShip = (() => { try { return localStorage.getItem('ns_selship') || 'base'; } catch(e){ return 'base'; } })();
+const freeShips = () => !!NET.mode || run.mode === 'lab' || run.mode === 'tutorial';
+const shipOpen = k => !!shipsOwn[k] || freeShips();
+const startShip = () => (!freeShips() && CLASSES[selShip] && shipsOwn[selShip]) ? selShip : 'base';
+function selectShip(k){ if (!shipsOwn[k] || !CLASSES[k]) return; selShip = k; try { localStorage.setItem('ns_selship', k); } catch(e){} }
+function unlockShip(k){
+  if (!CLASSES[k] || shipsOwn[k] || freeShips()) return;
+  shipsOwn[k] = 1; saveJ('ns_ships', shipsOwn);
+  toastQ.push({title: '¡NAVE DESBLOQUEADA!', name: CLASSES[k].name, desc: 'Ya puedes elegirla en NAVES y evolucionar a ella'}); try { sfx('level', .8); } catch(e){}
+}
+const SHIP_COL = {base:'#19c6ff', duo:'#4fd8ff', octo:'#3b82f6', fulgor:'#b7f0ff', vampiro:'#e11d48', bumeran:'#2dd4bf',
+  sniper:'#ffd84a', rail:'#f59e0b', espejo:'#e5e7eb', sombra:'#8b5cf6', burst:'#ff8fe0', tempest:'#f472b6', titan:'#fb7185', horizonte:'#c084fc',
+  bastion:'#7dff9a', artillera:'#22c55e', inferno:'#ff6a1a', minador:'#a3e635', colmena:'#ffa94d', rapaces:'#ef8a17', halo:'#fde68a',
+  arsenal:'#ff5f6d', cascada:'#dc2626', laser:'#ff3d9a'};
+const shipCol = k => SHIP_COL[k || 'base'] || branchCol(k) || '#19c6ff';
+const paintCol = cls => prof.eq.paint === 'cian' ? shipCol(cls || (state === 'menu' ? selShip : player.cls)) : cosmItem('paint', prof.eq.paint).col;
 const badgeSym = () => cosmItem('badge', prof.eq.badge).sym || '';
 function trailColor(id){ const c = cosmItem('trail', id).col; return c === 'rainbow' ? 'hsl(' + ((performance.now()/6) % 360 | 0) + ',95%,62%)' : c; }
 function engineCol(t){ if ((t === player || t.pv) && prof.eq.trail !== 'auto') return trailColor(prof.eq.trail); return branchCol(t.cls); }
@@ -437,6 +455,7 @@ function startGame(mode = modeId){
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
   relocateAll(); if (mode === 'equipos'){ const B = teamBase('a'); const p = freeNear(B.x, B.y, 40); player.x = p.x; player.y = p.y; }
   while (enemies.length < botTarget()) spawnEnemy();
+  player.cls = mode === 'lab' || mode === 'tutorial' || NET.mode ? 'base' : (shipsOwn[selShip] && CLASSES[selShip] ? selShip : 'base'); player.hp = player.maxHp = derived(player).maxHp;
   if (mode === 'lab') labInit();
   state = mode === 'lab' ? 'labpick' : 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
 }
@@ -477,7 +496,7 @@ function drawLabPanel(){
   const ab = abilityOf(player.cls), small = H < 560, pw = small ? 196 : 224, px = W - pw - 8, bh = small ? 24 : touchMode && BIG ? 42 : 30, gap = 5;
   const items = [
     ['CAMBIAR NAVE (L)', () => { state = 'labpick'; }, '#ff9d4a'],
-    [ab ? (player.abilCd > 0 ? ab.name + ' ' + Math.ceil(player.abilCd/60) + 's' : '⚡ ' + ab.name.toUpperCase() + ' (E)') : 'SIN HABILIDAD', () => useAbility(), ab ? ab.col : '#35435f'],
+    [ab ? (player.abilCd > 0 ? ab.name + ' ' + Math.ceil(player.abilCd/60) + 's' : '⚡ ' + ab.name.toUpperCase() + ' (E)') : 'SIN HABILIDAD', () => useAbility(), ab ? shipCol(player.cls) : '#35435f'],
     ['+ MUÑECOS', () => labDummies(3), '#8d9ab4'], ['+ RIVAL', labRival, '#ff5f6d'], ['+ FORMAS', labShapes, '#4fd8ff'], ['JEFE', labBoss, '#b58bff'],
     ['LIMPIAR', labClear, '#35435f'], ['RECARGA: ' + (labFast ? 'RÁPIDA' : 'NORMAL'), () => { labFast = !labFast; }, labFast ? '#7dff9a' : '#35435f'], ['SALIR', goMenu, '#35435f'],
   ];
@@ -512,7 +531,7 @@ function drawLabPick(){
     if (h0){ rr(d.x, d.y, cw, chh, 12); ctx.globalAlpha = .12; ctx.fillStyle = bc; ctx.fill(); ctx.globalAlpha = 1; }
     drawTankIcon(d.x + cw/2, d.y + (small ? 34 : 42), small ? 26 : 32, k, bc);
     label(CLASSES[k].name, d.x + cw/2, d.y + chh - (small ? 22 : 28), 'bold ' + (small ? 11 : 12) + 'px system-ui', on ? '#ffd84a' : '#fff', 'center', 0);
-    const ab = abilityOf(k); label(ab ? '⚡ ' + ab.name : 'sin habilidad', d.x + cw/2, d.y + chh - (small ? 8 : 10), '10px system-ui', ab ? ab.col : UI.dimmer, 'center', 0);
+    const ab = abilityOf(k); label(ab ? '⚡ ' + ab.name : 'sin habilidad', d.x + cw/2, d.y + chh - (small ? 8 : 10), '10px system-ui', ab ? shipCol(k) : UI.dimmer, 'center', 0);
     if (d.y > topBar - 10) uiButtons.push({x: d.x, y: Math.max(d.y, topBar), w: cw, h: chh, fn: () => { if (!labTouch || labTouch.moved < 10) setLabShip(k); }, lab: 1});
   }
   ctx.fillStyle = 'rgba(4,6,18,.97)'; ctx.fillRect(0, 0, W, topBar);
@@ -544,8 +563,10 @@ function doUpgrade(i){
 }
 function pendingClasses(){
   if (player.dead || run.mode === 'lab') return null;
-  return nextOptions(player.cls, player.level);
+  const o = nextOptions(player.cls, player.level); if (!o) return null;
+  const f = o.filter(shipOpen); return f.length ? f : null;
 }
+let _prevLk = false;
 function pickClass(i){
   if (NET.mode === 'client'){ if (pendingClasses()) NET.csend({k: 'cls', i}); return; }
   const opts = pendingClasses();
@@ -569,7 +590,7 @@ addEventListener('keydown', e => {
       else if (e.key === 'ArrowRight') setMode(cyc(MODE_IDS, modeId, 1));
       else if (e.key === 'Backspace'){ playerName = playerName.slice(0, -1); }
       else if (e.key.length === 1 && /[\p{L}\p{N} _-]/u.test(e.key) && playerName.length < 12){ playerName += e.key; }
-    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar' || menuPage === 'desafios' || menuPage === 'modos' || menuPage === 'controles' || menuPage === 'acces' || menuPage === 'records' || menuPage === 'datos' || menuPage === 'online'){
+    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar' || menuPage === 'naves' || menuPage === 'desafios' || menuPage === 'modos' || menuPage === 'controles' || menuPage === 'acces' || menuPage === 'records' || menuPage === 'datos' || menuPage === 'online'){
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
     } else {
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
@@ -702,7 +723,7 @@ function installHint(){
   btn(x + w - 40, y + 9, 32, 32, '✕', () => { installHide = true; try { localStorage.setItem('ns_inst', '1'); } catch(e){} }, {primary: false, font: 14, r: 10});
 }
 
-function respawn(){ if (NET.mode === 'client'){ NET.csend({k: 'resp'}); return; } run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {es:undefined,esT:0,kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0,mast:0}}); }
+function respawn(){ if (NET.mode === 'client'){ NET.csend({k: 'resp'}); return; } run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {es:undefined,esT:0,kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:startShip(),x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0,mast:0}}); }
 // ---------- Audio (WebAudio sintetizado) ----------
 let AC = null, master = null;
 let volume = (() => { try { const v = parseFloat(localStorage.getItem('ns_vol')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch(e){ return 1; } })();
@@ -823,6 +844,7 @@ function callStep(){
   _prevAbil = player.abilCd;
   if (player.hp/player.maxHp < .25 && player.hp > 0) callout('lowhp', '¡VIDA BAJA!', '#ff3b5c', 'lowhp', 9000);
   const evo = !!pendingClasses(); if (evo && !_prevEvo) callout('evo', '¡Evoluciona! Elige tu clase', '#ffd84a', 'ready', 500); _prevEvo = evo;
+  { const lk = !evo && run.mode !== 'lab' && !player.dead && !!nextOptions(player.cls, player.level); if (lk && !_prevLk) callout('evo', 'Sin naves desbloqueadas aquí: derrota rivales con otras naves', '#9fb0d0', 'ready', 500); _prevLk = lk; }
   if (run.mode === 'ultimo' && run.zone){ const f = (run.zone.R - run.zone.Rend)/(run.zone.R0 - run.zone.Rend); run.zoneCall = run.zoneCall || 0; const lv = f < .25 ? 3 : f < .5 ? 2 : f < .8 ? 1 : 0; if (lv > run.zoneCall){ run.zoneCall = lv; callout('zone', '¡La zona se cierra!', '#b58bff', 'alert', 500); } }
 }
 
@@ -1135,12 +1157,12 @@ function useAbility(t = player){
   if (t === player && (state !== 'play' || player.dead)) return;
   if (t.dead) return;
   const ab = abilityOf(t.cls); if (!ab || (t.abilCd || 0) > 0) return;
-  t.abilCd = ab.cd; if (t === player){ sfx('abil'); run.abil = (run.abil || 0) + 1; unlock('habilidad'); } ring(t.x, t.y, ab.col, 90, 6);
+  t.abilCd = ab.cd; if (t === player){ sfx('abil'); run.abil = (run.abil || 0) + 1; unlock('habilidad'); } ring(t.x, t.y, t.color || ab.col, 90, 6);
   switch(ab.id){
     case 'dash': { t.vx += Math.cos(t.angle)*15; t.vy += Math.sin(t.angle)*15; t.shield = Math.max(t.shield || 0, 28); if (t === player) addShake(8); break; }
     case 'focus': t.rapid = Math.max(t.rapid || 0, 220); break;
     case 'pulse': {
-      ring(t.x, t.y, ab.col, 270, 10); if (t === player){ addShake(10); sfx('boom', .6); }
+      ring(t.x, t.y, t.color || ab.col, 270, 10); if (t === player){ addShake(10); sfx('boom', .6); }
       for (const b of bullets) if (b.owner !== t && Math.hypot(b.x-t.x, b.y-t.y) < 270) b.life = 0;
       for (const o of allTargets(t)){ const dx = o.x-t.x, dy = o.y-t.y, dd = Math.hypot(dx,dy)||1; if (dd < 270 + (o.r||0)){ hurt(o, 28, t); o.vx = (o.vx||0) + dx/dd*5; o.vy = (o.vy||0) + dy/dd*5; } }
       break; }
@@ -1348,7 +1370,7 @@ function killTank(t, killer){
   boom(t.x, t.y, t.color, 30); wreck(t.x, t.y, t.color, 12, t.r*.5); if (killer === player || t === player) fxBurst(t.x, t.y, t.color); ring(t.x, t.y, t.color, 130, 6); sfx('boom', t === player ? 1 : .7); addShake(t === player ? 20 : 8);
   if (killer) gainXp(killer, 30 + t.level * 20);
   if (run.mode === 'equipos' && run.tk && t.tm){ const kt = killer && killer.tm && killer !== t ? killer.tm : (t.tm === 'a' ? 'b' : 'a'); if (kt !== t.tm) run.tk[kt]++; if (t === player) run.rez = 0; }
-  if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
+  if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (!t.remote && t.cls && t.cls !== 'base') unlockShip(t.cls); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y); NET.pushEv({k: 'boom', x: t.x, y: t.y, c: t.color});
   if (t.remote){ t.dead = true; t.respT = 150; t.hp = 0; for (let j = drones.length-1; j >= 0; j--) if (drones[j].owner === t) drones.splice(j, 1); return; }
@@ -1805,7 +1827,7 @@ function spawnCrasher(){
 }
 function update(){
   if (NET.mode === 'client'){ NET.clientUpdate(); return; }
-  player.color = paintCol();
+  player.color = paintCol(player.cls);
   if (state !== 'play') return;
   _targetCache.clear();
   stepFx();
@@ -2194,13 +2216,13 @@ function draw(){
     const ab = abilityOf(pl.cls);
     if (ab && !pl.dead){
       const R = T ? (BIG ? 48 : 30) : 29, ax = T ? W - (BIG ? 2*STICK_R + 110 : 250) : x0 - 90, ay = T ? H - (BIG ? 76 : 56) : H - 38, ready = pl.abilCd <= 0;
-      ctx.save(); if (ready){ ctx.shadowColor = ab.col; ctx.shadowBlur = 16 + 6*Math.sin(nowMs/200); }
+      ctx.save(); if (ready){ ctx.shadowColor = (pl.color || ab.col); ctx.shadowBlur = 16 + 6*Math.sin(nowMs/200); }
       const rg = ctx.createRadialGradient(ax, ay - 8, 4, ax, ay, R); rg.addColorStop(0, ready ? 'rgba(40,52,100,.95)' : 'rgba(20,26,52,.95)'); rg.addColorStop(1, 'rgba(8,12,30,.95)');
       ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(ax, ay, R, 0, 7); ctx.fill(); ctx.restore();
       ctx.strokeStyle = 'rgba(120,140,220,.35)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(ax, ay, R - 2, 0, 7); ctx.stroke();
-      ctx.strokeStyle = ready ? ab.col : '#76839d'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(ax, ay, R - 2, -Math.PI/2, -Math.PI/2 + PI2b * (ready ? 1 : 1 - pl.abilCd/ab.cd)); ctx.stroke();
+      ctx.strokeStyle = ready ? (pl.color || ab.col) : '#76839d'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(ax, ay, R - 2, -Math.PI/2, -Math.PI/2 + PI2b * (ready ? 1 : 1 - pl.abilCd/ab.cd)); ctx.stroke();
       label(ab.name.length > 9 ? ab.name.slice(0, 8) + '.' : ab.name, ax, ay + 5, 'bold 11px system-ui', ready ? '#fff' : '#8b9ad0', 'center', ready ? 2 : 0);
-      if (!T) label(ready ? 'E' : Math.ceil(pl.abilCd/60) + 's', ax, ay - 10, 'bold 12px system-ui', ready ? ab.col : '#8b9ad0', 'center', 0); else if (!ready) label(Math.ceil(pl.abilCd/60) + 's', ax, ay - 10, 'bold 11px system-ui', '#8b9ad0', 'center', 0);
+      if (!T) label(ready ? 'E' : Math.ceil(pl.abilCd/60) + 's', ax, ay - 10, 'bold 12px system-ui', ready ? (pl.color || ab.col) : '#8b9ad0', 'center', 0); else if (!ready) label(Math.ceil(pl.abilCd/60) + 's', ax, ay - 10, 'bold 11px system-ui', '#8b9ad0', 'center', 0);
       uiButtons.push({x: ax - R, y: ay - R, w: R*2, h: R*2, fn: useAbility});
     } }
   // ---- panel de mejoras ----
@@ -2244,7 +2266,7 @@ function draw(){
         panel(x, y, bw, bh, 12, 'rgba(255,216,74,' + (.5 + .4*pulse) + ')');
         if (T){ label(CLASSES[c].name, x + bw/2, y + bh/2 + 5, 'bold ' + (BIG ? 16 : bw < 140 ? 12 : 14) + 'px system-ui', '#fff', 'center'); }
         else {
-          drawTankIcon(x + 34, y + bh/2, 22, c, '#19c6ff'); ctx.strokeStyle = 'rgba(25,198,255,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 34, y + bh/2, 26, 0, 7); ctx.stroke();
+          drawTankIcon(x + 34, y + bh/2, 22, c, shipCol(c)); ctx.strokeStyle = shipCol(c); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 34, y + bh/2, 26, 0, 7); ctx.stroke();
           label(CLASSES[c].name, x + 68, y + bh/2 + 5, 'bold 14px system-ui', '#fff', 'left');
           rr(x + 6, y + 6, 20, 18, 5); ctx.fillStyle = '#ffd84a'; ctx.fill(); label('ZXCVBG'[i], x + 16, y + 20, 'bold 12px system-ui', '#1a1204', 'center', 0);
         }
@@ -2745,7 +2767,7 @@ function drawTree(){
     ctx.globalAlpha = on || nx || c === 'base' ? 1 : .55;
     ctx.fillStyle = 'rgba(8,12,30,.9)'; ctx.beginPath(); ctx.arc(x, y, rad + 5, 0, 7); ctx.fill();
     ctx.strokeStyle = cur ? '#ffd84a' : on ? '#ffd84a' : nx ? '#4fd8ff' : '#4a5a9a'; ctx.lineWidth = cur ? 4 : 2.5; ctx.beginPath(); ctx.arc(x, y, rad + 5, 0, 7); ctx.stroke();
-    drawTankIcon(x, y, rad, c, cur ? '#ffd84a' : on ? '#19c6ff' : '#7d8fc7');
+    { const lock = !shipOpen(c); if (lock) ctx.globalAlpha = .4; drawTankIcon(x, y, rad, c, lock ? '#59627e' : cur ? '#ffd84a' : shipCol(c)); if (lock){ ctx.globalAlpha = 1; ctx.fillStyle = '#e3e9f6'; ctx.font = Math.round(rad*.9) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('🔒', x, y + rad*.32); } }
     ctx.globalAlpha = 1;
     const leafNode = !NEXT[c];
     ctx.font = (cur ? 'bold ' : '') + (H < 460 ? 9 : 12) + 'px system-ui'; ctx.fillStyle = cur ? '#ffd84a' : on ? '#fff' : nx ? '#9fe8ff' : '#8a97c9';
@@ -2850,7 +2872,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v53', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v54', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -3020,7 +3042,7 @@ function ringBadge(x, y, w, h, f, col, big, small, fn){
   if (fn) uiButtons.push({x, y, w, h, fn});
 }
 function heroShip(x, y, k, M){
-  const now = performance.now(), cls = SHOW[Math.floor(now/2600) % SHOW.length], col = M.col;
+  const now = performance.now(), cls = shipsOwn[selShip] ? selShip : 'base', col = M.col;
   // haz de luz
   ctx.save(); const bg = ctx.createLinearGradient(0, y - 300*k, 0, y + 40*k); bg.addColorStop(0, 'rgba(255,255,255,0)'); bg.addColorStop(1, 'rgba(160,220,255,.16)');
   ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(x - 40*k, y - 300*k); ctx.lineTo(x + 40*k, y - 300*k); ctx.lineTo(x + 120*k, y + 34*k); ctx.lineTo(x - 120*k, y + 34*k); ctx.closePath(); ctx.fill(); ctx.restore();
@@ -3044,6 +3066,7 @@ function menuLobby(){
   const tb = 66; ctx.fillStyle = 'rgba(5,8,22,.78)'; ctx.fillRect(0, 0, W, tb); g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(255,200,61,0)'); g.addColorStop(.2, 'rgba(255,200,61,.55)'); g.addColorStop(.8, 'rgba(25,198,255,.5)'); g.addColorStop(1, 'rgba(25,198,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, tb - 1.5, W, 1.5);
   const tw0 = drawTitle(36, 42, 28, 'left'); let tx = 36 + tw0 + 38; const ty = touchMode ? 10 : 14;
   tx += lobbyTab(tx, ty, 'JUGAR', true, null) + 2;
+  tx += lobbyTab(tx, ty, 'NAVES', false, () => { menuPage = 'naves'; navPage = 0; navMsg = null; }) + 6;
   tx += lobbyTab(tx, ty, 'HANGAR', false, () => { menuPage = 'hangar'; hangarMsg = null; }) + 6;
   tx += lobbyTab(tx, ty, 'DESAFÍOS', false, () => { menuPage = 'desafios'; }, dn < 3) + 6;
   tx += lobbyTab(tx, ty, 'LOGROS', false, () => { menuPage = 'logros'; achPage = 0; }) + 6;
@@ -3091,7 +3114,11 @@ function menuLobby(){
   const nm = playerName || 'Piloto'; ctx.font = 'bold 18px system-ui'; const nw = ctx.measureText(nm).width + 64, nx = hx - nw/2, ny = hy - 62*k - 34;
   rr(nx, ny, nw, 36, 18); ctx.fillStyle = 'rgba(8,12,30,.78)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.fillStyle = '#ffc83d'; ctx.beginPath(); ctx.arc(nx + 18, ny + 18, 13, 0, 7); ctx.fill(); label(L.n, nx + 18, ny + 23, 'bold 13px system-ui', '#1a1204', 'center', 0); label(nm, nx + 38, ny + 24, 'bold 18px system-ui', '#fff', 'left', 0);
-  label(CLASSES[cls].name.toUpperCase(), hx, hy + 66*k, 'bold 15px system-ui', UI.gold, 'center', 0);
+  label(CLASSES[cls].name.toUpperCase(), hx, hy + 66*k, 'bold 15px system-ui', shipCol(cls), 'center', 0);
+  { const own = Object.keys(shipsOwn).filter(q => CLASSES[q]).length, tot = Object.keys(CLASSES).length, ay = hy + 4;
+    label(own + '/' + tot + ' naves', hx, hy + 66*k + 17, '11px system-ui', UI.dim, 'center', 0);
+    btn(hx - 150*k*.62 - 22, ay - 18, 44, 44, '◀', () => cycleShip(-1), {primary: false, font: 18, r: 22}); btn(hx + 150*k*.62 - 22, ay - 18, 44, 44, '▶', () => cycleShip(1), {primary: false, font: 18, r: 22});
+    uiButtons.push({x: hx - 60*k, y: hy - 50*k, w: 120*k, h: 100*k, fn: () => { menuPage = 'naves'; navPage = 0; navMsg = null; }}); }
   // ranuras de cosméticos
   const slots = ['paint', 'trail', 'fx', 'badge'];
   for (let si = 0; si < 4; si++){ const kind = slots[si], px = hx + (si - 1.5)*92, py = Math.min(hy + 78*k + 62, H - 30 - 46 - 76), it = cosmItem(kind, prof.eq[kind]), h0 = hov(px - 34, py - 34, 68, 68);
@@ -3100,7 +3127,30 @@ function menuLobby(){
     uiButtons.push({x: px - 34, y: py - 34, w: 68, h: 68, fn: () => { menuPage = 'hangar'; hangarMsg = null; }}); }
   { const fw = 270, fy = H - 30 - 46; nameField(hx - fw/2, fy, fw, 46); }
 }
-let dataMsg = '';
+let dataMsg = '', navPage = 0, navMsg = null;
+const shipOrder = () => labList().filter(k => shipsOwn[k]);
+function cycleShip(d){ const l = shipOrder(); if (!l.length) return; const i = Math.max(0, l.indexOf(selShip)); selectShip(l[(i + d + l.length) % l.length]); }
+function navesPageUI(cx, y, small){
+  const L = labList(), own = L.filter(k => shipsOwn[k]).length;
+  label('NAVES', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0);
+  label(own + '/' + L.length + ' desbloqueadas · derrota a una nave rival para conseguirla', cx, y + (small ? 22 : 36), '12px system-ui', UI.dim, 'center', 0); y += small ? 30 : 48;
+  const cols = W >= 760 ? 5 : W >= 560 ? 4 : W >= 400 ? 3 : 2, gap = 8, cw = Math.min(150, (Math.min(W - 24, 800) - gap*(cols - 1))/cols), ch = small ? 84 : 104;
+  const rows = Math.max(1, Math.floor((H - y - 76)/(ch + gap))), per = rows*cols, pages = Math.ceil(L.length/per); navPage = Math.max(0, Math.min(pages - 1, navPage));
+  const x0 = cx - (cols*cw + (cols - 1)*gap)/2;
+  L.slice(navPage*per, navPage*per + per).forEach((k, i) => {
+    const c = i % cols, r = Math.floor(i/cols), x = x0 + c*(cw + gap), yy = y + r*(ch + gap), have = !!shipsOwn[k], sel = k === selShip, h0 = hov(x, yy, cw, ch), col = shipCol(k);
+    panel(x, yy, cw, ch, 12, sel ? 'rgba(62,209,107,.9)' : h0 && have ? '#6b7fb0' : have ? col + '66' : null);
+    ctx.save(); if (!have) ctx.globalAlpha = .35; drawTankIcon(x + cw/2, yy + ch*.38, Math.min(24, ch*.26), k, have ? col : '#59627e'); ctx.restore();
+    if (!have){ label('🔒', x + cw/2, yy + ch*.38 + 6, '20px system-ui', '#e3e9f6', 'center', 0); }
+    label(have ? CLASSES[k].name : '???', x + cw/2, yy + ch - 22, 'bold 12px system-ui', have ? '#fff' : UI.dim, 'center', 0);
+    label(sel ? 'EN USO' : have ? 'ELEGIR' : 'BLOQUEADA', x + cw/2, yy + ch - 7, 'bold 10px system-ui', sel ? UI.green : have ? col : UI.dim, 'center', 0);
+    if (have) uiButtons.push({x, y: yy, w: cw, h: ch, fn: () => { selectShip(k); navMsg = {t: performance.now(), txt: CLASSES[k].name + ': ' + (POWER[k] || '')}; }});
+  });
+  const by = H - 54;
+  btn(cx - 188, by, 120, 42, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 15, r: 14});
+  if (pages > 1){ btn(cx - 50, by, 44, 42, '◀', () => { navPage = (navPage + pages - 1) % pages; }, {primary: false, font: 15, r: 12}); label((navPage + 1) + '/' + pages, cx + 22, by + 27, 'bold 14px system-ui', '#e3e9f6', 'center', 0); btn(cx + 50, by, 44, 42, '▶', () => { navPage = (navPage + 1) % pages; }, {primary: false, font: 15, r: 12}); }
+  if (navMsg && performance.now() - navMsg.t < 4000) label(navMsg.txt, cx, by - 8, 'bold 13px system-ui', UI.green, 'center', 3);
+}
 const NS_KEYS = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k && k.startsWith('ns_')) o[k] = localStorage.getItem(k); } } catch(e){} return o; };
 function exportProgress(){
   const txt = JSON.stringify({game: 'neon-siege', v: 1, date: new Date().toISOString(), data: NS_KEYS()});
@@ -3281,7 +3331,7 @@ function menuScreen2(cx, small){
   if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'rapaces', '#ff5f6d'); ctx.restore(); }
   let y = ty + (small ? 12 : compactH ? 16 : 24);
   if (menuPage === 'main'){
-    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); btn(10, 10, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 12, r: 10}); btn(76, 10, 86, 34, 'ONLINE', () => { menuPage = 'online'; }, {col: '#19a8e6', font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
+    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (W >= 440) btn(170, 10, 86, 34, 'NAVES', () => { menuPage = 'naves'; navPage = 0; navMsg = null; }, {primary: false, font: 12, r: 10}); btn(10, 10, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 12, r: 10}); btn(76, 10, 86, 34, 'ONLINE', () => { menuPage = 'online'; }, {col: '#19a8e6', font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
@@ -3303,6 +3353,7 @@ function menuScreen2(cx, small){
   if (menuPage === 'online'){ NET.page(cx, y, small); return; }
   if (menuPage === 'acces'){ accPage(cx, y, small); return; }
   if (menuPage === 'hangar'){ hangarPageUI(cx, y, small); return; }
+  if (menuPage === 'naves'){ navesPageUI(cx, y, small); return; }
   if (menuPage === 'desafios'){ dailyPageUI(cx, y, small); return; }
   if (menuPage === 'logros'){ achievementsPage(cx, y, small); return; }
   if (menuPage === 'records'){ recordsPage(cx, y, small); return; }
