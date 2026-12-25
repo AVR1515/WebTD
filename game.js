@@ -1,4 +1,5 @@
-// Neon Siege - v52: 6 poderes nuevos (vampiro, búmeran, sombra, lanzallamas, minas, láser).
+// Neon Siege - v53: cascos propios para los 6 poderes nuevos, equilibrio (BAL aplicado de verdad), IA con distancia preferida.
+// v52: 6 poderes nuevos (vampiro, búmeran, sombra, lanzallamas, minas, láser).
 // v51: árbol reducido a 18 clases (ver ANALISIS_NAVES.md).
 // v48: online pulido (sonidos ajenos, reconexión, límites).
 // v47: multijugador online (net.js + server.js; anfitrión autoritativo).
@@ -469,6 +470,7 @@ function labClear(){ enemies.length = 0; bosses.length = 0; bullets.length = 0; 
 function labRival(){ spawnEnemy(); const e = enemies[enemies.length-1], a = rand(0, PI2); e.x = Math.max(80, Math.min(WORLD-80, player.x + Math.cos(a)*520)); e.y = Math.max(80, Math.min(WORLD-80, player.y + Math.sin(a)*520)); if (blockedAt(e.x, e.y, 40)){ const p = freeSpot(40); e.x = p.x; e.y = p.y; } e.cls = labList()[(Math.random()*labList().length)|0]; e.hp = e.maxHp = 600; }
 function labBoss(){ if (bosses.length) return; spawnBoss(JEFES_ORDER[labBossI++ % JEFES_ORDER.length]); }
 function labShapes(){ for (let i = 0; i < 14; i++) spawnShape(); }
+const POWER = {"duo": "Doble cañón: más cadencia que el básico.", "sniper": "Disparo rápido y certero de largo alcance.", "burst": "Abanico corto de tres balas.", "bastion": "Casco blindado y lento, mucha vida.", "colmena": "Lanza un enjambre de drones que persiguen.", "arsenal": "Misiles teledirigidos.", "octo": "Dispara en todas direcciones a la vez (8 cañones).", "fulgor": "Rayos que saltan entre enemigos y descargas eléctricas automáticas.", "rail": "Bala perforante que atraviesa varios enemigos.", "espejo": "Balas que rebotan en los bordes y ganan daño.", "tempest": "Escopeta: abanico de 9 balas.", "titan": "Proyectil enorme y lento de gran daño.", "horizonte": "Singularidad que atrae y luego implosiona.", "artillera": "Torretas automáticas de largo alcance.", "rapaces": "Drones kamikaze que se lanzan en picado.", "halo": "Drones guardianes que orbitan y bloquean balas.", "cascada": "Misiles que se dividen en submuniciones.", "vampiro": "Sus balas le devuelven vida.", "bumeran": "Proyectil perforante que regresa a la nave.", "sombra": "Sigilo tras 1,3 s quieta; el primer disparo hace x2,4.", "inferno": "Lanzallamas corto que incendia.", "minador": "Siembra minas que explotan al acercarse.", "laser": "Rayo continuo que atraviesa todo en su línea."};
 const ABIL_INFO = {dash: 'Impulso hacia delante con escudo breve', focus: 'Cadencia de disparo muy alta unos segundos', pulse: 'Onda que daña y repele a los cercanos y borra balas', bulwark: 'Escudo grueso temporal', frenzy: 'Frenesí: tus drones/proyectiles aceleran', barrage: 'Lanza 8 misiles teledirigidos en círculo'};
 function drawLabPanel(){
   if (state !== 'play') return;
@@ -479,11 +481,12 @@ function drawLabPanel(){
     ['+ MUÑECOS', () => labDummies(3), '#8d9ab4'], ['+ RIVAL', labRival, '#ff5f6d'], ['+ FORMAS', labShapes, '#4fd8ff'], ['JEFE', labBoss, '#b58bff'],
     ['LIMPIAR', labClear, '#35435f'], ['RECARGA: ' + (labFast ? 'RÁPIDA' : 'NORMAL'), () => { labFast = !labFast; }, labFast ? '#7dff9a' : '#35435f'], ['SALIR', goMenu, '#35435f'],
   ];
-  const colW = (pw - 24)/2, rowsN = 2 + Math.ceil((items.length - 2)/2), hh = 58 + rowsN*(bh + gap), top = Math.max(small ? 100 : 182, Math.min(H - hh - 170, H*.3));
+  const pdl = POWER[player.cls] ? wrapText(POWER[player.cls], pw - 20, '10px system-ui') : [], pex = pdl.length ? pdl.length*12 + 6 : 0, colW = (pw - 24)/2, rowsN = 2 + Math.ceil((items.length - 2)/2), hh = 58 + pex + rowsN*(bh + gap), top = Math.max(small ? 100 : 182, Math.min(H - hh - 170, H*.3));
   panel(px, top, pw, hh, 12, 'rgba(255,157,74,.5)');
   label(CLASSES[player.cls].name.toUpperCase(), px + pw/2, top + 20, 'bold 14px system-ui', '#fff', 'center', 0);
   label('Nivel ' + ['base', 'I', 'II', 'III'][DEPTH[player.cls] || 0] + (ab ? ' · ' + ab.name : ''), px + pw/2, top + 38, '11px system-ui', '#b4bfd6', 'center', 0);
-  let y = top + 48;
+  pdl.forEach((l, i) => label(l, px + pw/2, top + 52 + i*12, '10px system-ui', '#9fb0d0', 'center', 0));
+  let y = top + 48 + pex;
   items.forEach(([t, fn, col], i) => { if (i < 2){ btn(px + 8, y, pw - 16, bh, t, fn, {col, font: small ? 10 : 11, r: 8}); y += bh + gap; } else { const k = (i - 2) % 2; btn(px + 8 + k*(colW + 8), y, colW, bh, t, fn, {col, font: small ? 9 : 10, r: 8}); if (k === 1 || i === items.length - 1) y += bh + gap; } });
 }
 let labHover = null;
@@ -853,10 +856,6 @@ const CLASSES = {
   burst:  {name:'Ráfaga', key:'E', rl:1.9, dm:.55, sp:.9, barrels:[{o:0,len:30,w:26,a:-.3,d:0,sp:1},{o:0,len:34,w:26,a:0,d:0},{o:0,len:30,w:26,a:.3,d:0,sp:1}]},
 };
 // v35: pasada de equilibrio (multiplicador por clase final, medido en duelos 1v1 entre las 30 clases finales)
-const BAL = {"octo":1.027,"tempest":1.147,"titan":0.586,"rapaces":0.973,"halo":1.074,"cascada":1.035,"espejo":1.122,"horizonte":1.384,"fulgor":1.32};
-for (const k in BAL){ const c = CLASSES[k], f = BAL[k]; if (!c) continue; c.dm *= f; if (c.drone && c.drone.kind !== 'guard'){ c.drone.dmg *= f; c.drone.hp *= f; c.drone.max = Math.max(2, c.drone.max*Math.pow(f, .6)); } }
-const BALHP = {titan:.82};
-for (const k in BALHP) if (CLASSES[k]) CLASSES[k].hp = (CLASSES[k].hp || 1)*BALHP[k];
 const PI2 = Math.PI*2;
 const B = (o,len,w,a=0,d=0,sp=0) => ({o,len,w,a,d,sp});
 Object.assign(CLASSES, {
@@ -895,10 +894,13 @@ Object.assign(CLASSES, {
   vampiro:  {name:'Vampiro', rl:.85, dm:.8, sp:1.1, rad:8, steal:.45, barrels:[B(-10,34,16), B(10,34,16,0,6)]},
   bumeran:  {name:'Búmeran', rl:1.7, dm:1.5, sp:1.25, rad:12, boom:36, pierce:999, barrels:[B(0,34,22)]},
   sombra:   {name:'Sombra', rl:2, dm:2.1, sp:1.9, rad:9, cloak:1, hp:.9, barrels:[B(0,62,13)]},
-  inferno:  {name:'Inferno', rl:.2, dm:.2, sp:.62, rad:13, flame:1, hp:1.5, mv:.88, pierce:999, barrels:[B(0,30,30)]},
-  minador:  {name:'Minador', rl:2.1, dm:1.5, sp:.5, rad:12, mine:1, hp:1.3, mv:.9, barrels:[B(0,26,34)]},
-  laser:    {name:'Láser', rl:.38, dm:.42, sp:1, beam:{len:560}, barrels:[B(0,40,16)]},
+  inferno:  {name:'Inferno', pref:190, rl:.2, dm:.34, sp:.9, rad:13, flame:1, hp:2.1, mv:1.1, pierce:999, barrels:[B(0,30,30)]},
+  minador:  {name:'Minador', pref:150, rl:2.1, dm:1.5, sp:.5, rad:12, mine:1, hp:1.3, mv:.9, barrels:[B(0,26,34)]},
+  laser:    {name:'Láser', pref:380, rl:.38, dm:.42, sp:1, beam:{len:560}, barrels:[B(0,40,16)]},
 });
+// v52: equilibrio (multiplicador de daño por clase final, medido en duelos 1v1). Se aplica DESPUÉS de definir todas las clases.
+const BAL = {"rail":0.733,"artillera":0.35,"octo":0.957,"tempest":1.065,"titan":0.597,"rapaces":1.036,"halo":1.467,"cascada":0.906,"espejo":1.172,"horizonte":1.937,"fulgor":0.928,"vampiro":1.356,"bumeran":2.083,"sombra":1.25,"inferno":1.0,"minador":1.773,"laser":0.405};
+for (const k in BAL){ const c = CLASSES[k], f = BAL[k]; if (!c) continue; c.dm *= f; if (c.drone && c.drone.kind !== 'guard'){ c.drone.dmg *= f; c.drone.hp *= f; c.drone.max = Math.max(2, c.drone.max*Math.pow(f, .6)); } else if (c.drone) c.drone.dmg *= f; if (c.turrets) c.turrets.forEach(q => q.dm *= f); if (c.bolt) c.bolt.dm *= f; }
 // árbol de evolución: cada clase -> opciones siguientes. Niveles requeridos por profundidad.
 const NEXT = {
   base:['duo','sniper','burst','bastion','colmena','arsenal'],
@@ -1177,7 +1179,7 @@ function shoot(t){
     if (c.chain){ b.chain = c.chain.n; b.range = c.chain.range; b.slow = c.chain.slow; b.life = 60; }
     if (c.steal) b.steal = c.steal;
     if (c.boom){ b.boom = c.boom; b.life = 260; }
-    if (c.flame){ b.kind = 'flame'; b.life = 26; b.burn = 1; b.r = c.rad * (.8 + Math.random()*.5); const sp2 = d.spd * c.sp; const a2 = ang + rand(-.16, .16); b.vx = Math.cos(a2)*sp2 + t.vx*.5; b.vy = Math.sin(a2)*sp2 + t.vy*.5; }
+    if (c.flame){ b.kind = 'flame'; b.life = 34; b.burn = 1; b.r = c.rad * (.8 + Math.random()*.5); const sp2 = d.spd * c.sp; const a2 = ang + rand(-.16, .16); b.vx = Math.cos(a2)*sp2 + t.vx*.5; b.vy = Math.sin(a2)*sp2 + t.vy*.5; }
     if (c.mine){
       if (bullets.reduce((n, x) => n + (x.kind === 'mine' && x.owner === t ? 1 : 0), 0) >= 6){ let o = null; for (const x of bullets) if (x.kind === 'mine' && x.owner === t && (!o || x.age > o.age)) o = x; if (o) o.life = 0; }
       b.kind = 'mine'; b.life = 1500; b.noHit = true; b.pierce = 0; b.R = 105; b.armT = 45; b.sfx = 1; }
@@ -1303,15 +1305,15 @@ function aiStep(e){
     const sp = d.spd * CLASSES[e.cls || 'base'].sp, tt = Math.min(40, dist / sp) * A.lead;
     const lx = T.x + (T.vx || 0) * tt, ly = T.y + (T.vy || 0) * tt;
     e.angle = Math.atan2(ly - e.y, lx - e.x) + (e.aimBias || 0);
-    const st = e.strafe || 1;
+    const st = e.strafe || 1, pf = CLASSES[e.cls || 'base'].pref, hiR = pf || 260, loR = pf ? pf*.55 : 160;
     const los = lineClear(e.x, e.y, T.x, T.y), nd = !los ? navDir(e, T.x, T.y) : null; if (los) e.np = null;
     if (nd){ mx = nd.x; my = nd.y; }
-    else if (dist > 260){ mx = dx0/dist; my = dy0/dist; } else if (dist < 160){ mx = -dx0/dist; my = -dy0/dist; }
+    else if (dist > hiR){ mx = dx0/dist; my = dy0/dist; } else if (dist < loR){ mx = -dx0/dist; my = -dy0/dist; }
     else { mx = -dy0/dist*0.6*st; my = dx0/dist*0.6*st; }
     if (dist < A.engage && los) shoot(e);
   } else { mx = Math.cos(e.wander)*.5; my = Math.sin(e.wander)*.5; e.angle = e.wander; }
   // esquivar balas
-  if (A.dodge > 0){
+  if (A.dodge > 0 && !((CLASSES[e.cls || 'base'].pref || 999) < 250)){
     if (((e.dgT = (e.dgT || 0) + 1) & 1) === 0){
       let gx = 0, gy = 0;
       for (const b of bullets){
@@ -2072,7 +2074,7 @@ function draw(){
       ctx.globalAlpha = 1; ctx.fillStyle = '#0a0518'; ctx.strokeStyle = '#b58bff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.fill(); ctx.stroke();
       ctx.restore(); continue;
     }
-    if (b.kind === 'flame'){ const f = Math.max(0, b.life/26); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .35 + .5*f; ctx.fillStyle = f > .55 ? '#ffd84a' : f > .25 ? '#ff8a3c' : '#ff4a2a'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r*(1.6 - f*.5), 0, 7); ctx.fill(); ctx.restore(); continue; }
+    if (b.kind === 'flame'){ const f = Math.max(0, b.life/34); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .35 + .5*f; ctx.fillStyle = f > .55 ? '#ffd84a' : f > .25 ? '#ff8a3c' : '#ff4a2a'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r*(1.6 - f*.5), 0, 7); ctx.fill(); ctx.restore(); continue; }
     if (b.kind === 'mine'){ const armed = b.age > b.armT, bl = armed && Math.floor(b.age/18) % 2 === 0; ctx.save(); ctx.translate(b.x, b.y); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(2, 4, b.r*1.2, 0, 7); ctx.fill();
       ctx.fillStyle = '#1a2036'; ctx.strokeStyle = b.col || '#ff5a5f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, b.r*1.1, 0, 7); ctx.fill(); ctx.stroke();
       for (let i = 0; i < 6; i++){ const a = i/6*6.2832 + .3; ctx.beginPath(); ctx.moveTo(Math.cos(a)*b.r*1.1, Math.sin(a)*b.r*1.1); ctx.lineTo(Math.cos(a)*b.r*1.6, Math.sin(a)*b.r*1.6); ctx.stroke(); }
@@ -2611,6 +2613,13 @@ const NS = {
   rapaces: {wings: [WG(.5, -.1, 1.1, .95, .12, .15), WG(-.2, -.95, -.5, .7, .35, .15)], fus: FUS(1.15, .2, .5), cock: .45, eng: [-.12, .12], extra: (g, r, c, a, lw) => { g.fillStyle = '#ffd65a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.beginPath(); g.moveTo(1.15*r, 0); g.lineTo(.85*r, .08*r); g.lineTo(.85*r, -.08*r); g.closePath(); g.fill(); g.stroke(); }},
   halo:    {wings: [], ring: .92, rw: .08, fus: FUS(.62, .2, .8, -.6), cock: .2, ck: [.2, .18, .1], eng: [-.1, .1], ex: -.6, extra: (g, r, c, a, lw) => { g.strokeStyle = 'rgba(255,240,170,.7)'; g.lineWidth = lw*.5; g.beginPath(); g.arc(0, 0, r*.78, 0, 7); g.stroke(); }},
   cascada: {wings: [[[.5, .15], [.5, .4], [.2, .4], [.2, .7], [-.2, .7], [-.2, 1.0], [-.95, 1.0], [-.95, .15]]], fus: FUS(1.0, .2, .8), cock: .4, eng: [-.15, .15]},
+  // --- v52: cascos de los poderes nuevos ---
+  vampiro: {wings: [[[.55, .12], [.15, .5], [.45, .95], [-.05, .8], [-.2, 1.05], [-.5, .6], [-.75, .75], [-.85, .15]]], fus: FUS(1.05, .2, .65), cock: .3, ck: [.3, .15, .1], eng: [-.15, .15], extra: (g, r, c, a, lw) => { g.fillStyle = '#f4f7ff'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.6; for (const sy of [-1, 1]){ g.beginPath(); g.moveTo(1.0*r, sy*.06*r); g.lineTo(1.2*r, sy*.2*r); g.lineTo(.8*r, sy*.14*r); g.closePath(); g.fill(); g.stroke(); } _ln(g, r, [[.1, .2], [-.3, .5], [-.6, .3]], a, lw*.7); }},
+  bumeran: {wings: [[[.95, .12], [.55, 1.0], [.25, 1.0], [.45, .5], [-.2, .35], [-.55, .18]]], fus: FUS(.8, .24, .8, -.75), cock: .25, ck: [.25, .17, .12], eng: [0], ex: -.75, extra: (g, r, c, a, lw) => { _ln(g, r, [[.9, .22], [.5, .9]], 'rgba(255,255,255,.65)', lw); _ln(g, r, [[.9, -.22], [.5, -.9]], 'rgba(255,255,255,.65)', lw); }},
+  sombra:  {wings: [[[.75, .08], [-.95, 1.05], [-1.0, .35], [-.6, .12]]], fus: FUS(1.25, .13, .7), cock: .5, ck: [.5, .1, .06], eng: [0], noStripe: 1, extra: (g, r, c, a, lw) => { g.fillStyle = 'rgba(8,10,24,.55)'; g.beginPath(); g.moveTo(.6*r, 0); g.lineTo(-.7*r, .45*r); g.lineTo(-.85*r, 0); g.lineTo(-.7*r, -.45*r); g.closePath(); g.fill(); _ln(g, r, [[.9, 0], [-.8, 0]], a, lw*.5); }},
+  inferno: {wings: [WG(-.1, -.8, -.5, .55, .5, .3)], parts: [PD(-.05, .58, 1.2, .2, .8)], fus: FUS(.9, .4, .85), cock: .1, ck: [.1, .2, .16], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { g.fillStyle = '#20141a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.beginPath(); g.arc(.95*r, 0, .2*r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#ff8a3c'; g.beginPath(); g.arc(.95*r, 0, .09*r, 0, 7); g.fill(); g.fillStyle = '#ffd84a'; for (const sy of [-1, 1]){ g.beginPath(); g.arc(-.3*r, sy*.58*r, .07*r, 0, 7); g.fill(); } }},
+  minador: {wings: [], arms: {n: 6, len: .98, w: .11, a0: .0, tip: .6, tipDot: 1}, fus: ng(10, .56, .56), cock: .15, ck: [.15, .24, .2], eng: [0], ex: -.55, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { g.fillStyle = '#ff3b3b'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.6; g.beginPath(); g.arc(-.05*r, 0, .11*r, 0, 7); g.fill(); g.stroke(); }},
+  laser:   {wings: [WG(.25, -.65, -.15, .85, .45, .15)], parts: [PD(.25, .5, 1.1, .13, .9)], fus: FUS(1.1, .17, .75), cock: .0, ck: [0, .15, .1], eng: [-.1, .1], extra: (g, r, c, a, lw) => { g.fillStyle = '#0a1830'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.beginPath(); g.arc(1.05*r, 0, .13*r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#7ee8ff'; g.beginPath(); g.arc(1.07*r, 0, .07*r, 0, 7); g.fill(); _ln(g, r, [[.9, 0], [-.2, 0]], 'rgba(255,60,100,.8)', lw*.6); }},
 };
 const SHIPS = Object.assign({base: SHIP.dart, duo: SHIP.twin, sniper: SHIP.needle, burst: SHIP.crescent, bastion: SHIP.fort, colmena: SHIP.hive, arsenal: SHIP.manta}, NS);
 const getShip = k => SHIPS[k] || SHIP[k] || SHIP.dart;
@@ -2841,7 +2850,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v52', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v53', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();

@@ -63,3 +63,10 @@ Pasamos de 55 clases a 18 (Básico + 17).
 | Láser | Arsenal | Rayo continuo instantáneo que atraviesa todo lo que hay en su línea |
 
 Total: 23 clases (Básico + 22). Usan cascos ya existentes (aún sin diseño propio). Sin reequilibrar contra las demás.
+
+## v53: cascos y equilibrio
+- Los 6 poderes nuevos tienen casco propio (alas de murciélago con colmillos, búmeran, delta furtivo, tanques de combustible con tobera, mina con púas, emisor con lente).
+- **Error encontrado:** los multiplicadores de equilibrio de la v35 (`BAL`) se aplicaban antes de definir las clases, así que nunca tuvieron efecto. Ahora se aplican al final de las definiciones.
+- Medido en duelos 1v1 entre las 17 clases finales (IA Veterano, nivel 20): la dispersión de victorias pasó de σ=22 puntos (rango 3–81 %) a σ=8 (rango 38–66 %). Con pocos duelos por pareja hay ruido de ±9 puntos, así que el resultado es aproximado.
+- La IA ahora puede tener una distancia preferida por clase (`pref`): Inferno, Minador y Láser la usan; las naves de corto alcance no esquivan balas para poder acercarse.
+- El panel del laboratorio muestra una descripción de cada poder.
