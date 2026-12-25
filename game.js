@@ -1,4 +1,5 @@
-// Neon Siege - v28: desafíos diarios con racha, 45 logros con recompensa en créditos.
+// Neon Siege - v29: IA con navegación (A* alrededor de paredes y rocas) y cascos únicos por clase.
+// v28: desafíos diarios con racha, 45 logros con recompensa en créditos.
 // v27: hangar (pinturas, estelas, explosiones e insignias que se compran con créditos).
 // v26: créditos, nivel de piloto y perfil guardado.
 // v21: naves espaciales (5 cascos: dardo, ala ancha, pesada, lanza, portanaves) y objetos nuevos (orbes, minas, asteroides, nodos).
@@ -246,6 +247,66 @@ function buildMap(id){
   // recolocar entidades que hayan quedado dentro de obstáculos
   for (const sh of shapes){ if (blockedAt(sh.x, sh.y, sh.r + 10)){ const p = freeSpot(sh.r + 10); sh.x = p.x; sh.y = p.y; } }
   for (const e of enemies){ if (blockedAt(e.x, e.y, e.r + 10)){ const p = freeSpot(e.r + 10); e.x = p.x; e.y = p.y; } }
+  buildNav();
+}
+// ---- v29: navegación de la IA (rejilla + A*) ----
+const NC = 50; let nav = null, navN = 0, navBudget = 0;
+function buildNav(){
+  if (!rocks.length && !walls.length && !lavas.length){ nav = null; return; }
+  navN = Math.ceil(WORLD/NC); nav = new Uint8Array(navN*navN);
+  for (let j = 0; j < navN; j++) for (let i = 0; i < navN; i++) nav[j*navN + i] = blockedAt((i + .5)*NC, (j + .5)*NC, 36) ? 1 : 0;
+}
+const navBlocked = (x, y) => { if (!nav) return false; const i = (x/NC)|0, j = (y/NC)|0; return i < 0 || j < 0 || i >= navN || j >= navN || nav[j*navN + i] === 1; };
+function lineClear(x0, y0, x1, y1){
+  if (!nav) return true; const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d/20);
+  for (let k = 1; k <= n; k++){ const t = k/n; if (navBlocked(x0 + (x1 - x0)*t, y0 + (y1 - y0)*t)) return false; } return true;
+}
+function navFree(x, y){
+  let i = Math.max(0, Math.min(navN - 1, (x/NC)|0)), j = Math.max(0, Math.min(navN - 1, (y/NC)|0));
+  if (!nav[j*navN + i]) return j*navN + i;
+  for (let rad = 1; rad <= 8; rad++) for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++){
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue; const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < navN && b < navN && !nav[b*navN + a]) return b*navN + a; }
+  return j*navN + i;
+}
+let _ng = null, _nf = null, _nfrom = null, _nstamp = null, _ncur = 0;
+function findPath(x0, y0, x1, y1){
+  const N = navN*navN; if (!_ng || _ng.length !== N){ _ng = new Float32Array(N); _nfrom = new Int32Array(N); _nstamp = new Int32Array(N); _ncur = 0; }
+  const s0 = navFree(x0, y0), g0 = navFree(x1, y1), gx = g0 % navN, gy = (g0/navN)|0; ++_ncur;
+  const heap = [[0, s0]]; _ng[s0] = 0; _nstamp[s0] = _ncur; _nfrom[s0] = -1; let exp = 0, found = false;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0){ const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length){ heap[0] = last; let i = 0; for (;;){ let l = i*2 + 1, r = l + 1, m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length && exp++ < 5000){
+    const [, cur] = pop(); if (cur === g0){ found = true; break; }
+    const cx = cur % navN, cy = (cur/navN)|0, cg = _ng[cur];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){
+      if (!dx && !dy) continue; const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= navN || ny >= navN) continue;
+      const ni = ny*navN + nx; if (nav[ni]) continue; if (dx && dy && (nav[cy*navN + nx] || nav[ny*navN + cx])) continue;
+      const ng = cg + (dx && dy ? 1.414 : 1); if (_nstamp[ni] === _ncur && _ng[ni] <= ng) continue;
+      _ng[ni] = ng; _nstamp[ni] = _ncur; _nfrom[ni] = cur; push([ng + Math.hypot(nx - gx, ny - gy), ni]);
+    }
+  }
+  if (!found) return null;
+  const P = []; for (let c = g0; c !== -1; c = _nfrom[c]) P.push({x: (c % navN + .5)*NC, y: (((c/navN)|0) + .5)*NC}); P.reverse(); P.push({x: x1, y: y1});
+  const out = []; let a = 0; while (a < P.length - 1){ let b = P.length - 1; while (b > a + 1 && !lineClear(P[a].x, P[a].y, P[b].x, P[b].y)) b--; out.push(P[b]); a = b; }
+  return out;
+}
+// dirección hacia (tx,ty) siguiendo ruta si hay obstáculos de por medio; null = ir recto
+function navDir(e, tx, ty){
+  if (!nav || lineClear(e.x, e.y, tx, ty)){ e.np = null; return null; }
+  if (!e.np || e.npT <= 0 || Math.hypot(e.np.gx - tx, e.np.gy - ty) > 170){
+    if (navBudget > 0 || !e.np){ navBudget--; e.np = {pts: findPath(e.x, e.y, tx, ty), gx: tx, gy: ty, i: 0}; e.npT = 45; }
+  }
+  e.npT--; const P = e.np && e.np.pts; if (!P || !P.length) return null;
+  while (e.np.i < P.length - 1 && Math.hypot(P[e.np.i].x - e.x, P[e.np.i].y - e.y) < 48) e.np.i++;
+  const p = P[e.np.i], dx = p.x - e.x, dy = p.y - e.y, dl = Math.hypot(dx, dy) || 1; return {x: dx/dl, y: dy/dl};
+}
+function avoidWalls(e, mx, my){
+  const l = Math.hypot(mx, my); if (l < .05) return [mx, my];
+  const ux = mx/l, uy = my/l, look = 60 + Math.hypot(e.vx || 0, e.vy || 0)*8, ok = (vx, vy) => !navBlocked(e.x + vx*look, e.y + vy*look) && !navBlocked(e.x + vx*look*.5, e.y + vy*look*.5);
+  if (ok(ux, uy)) return [mx, my];
+  const sg = e.avSide || (e.avSide = Math.random() < .5 ? 1 : -1);
+  for (const da of [.6, 1.1, 1.6, 2.3]) for (const sgn of [sg, -sg]){ const c = Math.cos(da*sgn), s2 = Math.sin(da*sgn), vx = ux*c - uy*s2, vy = ux*s2 + uy*c; if (ok(vx, vy)){ e.avSide = sgn; return [vx*l, vy*l]; } }
+  return [mx, my];
 }
 function blockedAt(x, y, r){
   for (const o of rocks) if (Math.hypot(o.x-x, o.y-y) < o.r + r) return true;
@@ -877,7 +938,7 @@ function aiStep(e){
     e.angle = Math.atan2(-dy, -dx) + (e.aimBias || 0);
     if (dist < 420) shoot(e);
   } else if (seekOk && (!e.target || e.target.hp <= 0 || Math.hypot(e.target.x-e.x, e.target.y-e.y) > 330 || e.hp < e.maxHp*.6)){
-    const sx = e.seek.x - e.x, sy = e.seek.y - e.y, sd = Math.hypot(sx, sy) || 1; mx = sx/sd; my = sy/sd; e.angle = Math.atan2(my, mx);
+    const sx = e.seek.x - e.x, sy = e.seek.y - e.y, sd = Math.hypot(sx, sy) || 1; mx = sx/sd; my = sy/sd; { const nd = navDir(e, e.seek.x, e.seek.y); if (nd){ mx = nd.x; my = nd.y; } } e.angle = Math.atan2(my, mx);
     if (e.target && e.target.hp > 0 && Math.hypot(e.target.x-e.x, e.target.y-e.y) < A.engage){ e.angle = Math.atan2(e.target.y-e.y, e.target.x-e.x) + (e.aimBias || 0); shoot(e); }
   } else if (e.target && (e.target.hp > 0)){
     const T = e.target, dx0 = T.x - e.x, dy0 = T.y - e.y, dist = Math.hypot(dx0, dy0) || 1;
@@ -885,9 +946,11 @@ function aiStep(e){
     const lx = T.x + (T.vx || 0) * tt, ly = T.y + (T.vy || 0) * tt;
     e.angle = Math.atan2(ly - e.y, lx - e.x) + (e.aimBias || 0);
     const st = e.strafe || 1;
-    if (dist > 260){ mx = dx0/dist; my = dy0/dist; } else if (dist < 160){ mx = -dx0/dist; my = -dy0/dist; }
+    const los = lineClear(e.x, e.y, T.x, T.y), nd = !los ? navDir(e, T.x, T.y) : null; if (los) e.np = null;
+    if (nd){ mx = nd.x; my = nd.y; }
+    else if (dist > 260){ mx = dx0/dist; my = dy0/dist; } else if (dist < 160){ mx = -dx0/dist; my = -dy0/dist; }
     else { mx = -dy0/dist*0.6*st; my = dx0/dist*0.6*st; }
-    if (dist < A.engage) shoot(e);
+    if (dist < A.engage && los) shoot(e);
   } else { mx = Math.cos(e.wander)*.5; my = Math.sin(e.wander)*.5; e.angle = e.wander; }
   // esquivar balas
   if (A.dodge > 0){
@@ -903,6 +966,11 @@ function aiStep(e){
       e.dg = (gx || gy) && Math.random() < .55 + A.dodge*.45 ? {x: gx, y: gy} : null;
     }
     if (e.dg){ const gl = Math.hypot(e.dg.x, e.dg.y) || 1; mx += e.dg.x/gl*1.8*A.dodge; my += e.dg.y/gl*1.8*A.dodge; }
+  }
+  if (nav){
+    [mx, my] = avoidWalls(e, mx, my);
+    if (((e.stT = (e.stT || 0) + 1) % 40) === 0){ if (Math.hypot(mx, my) > .4 && Math.hypot(e.x - (e.stX || 0), e.y - (e.stY || 0)) < 14){ e.unst = 45; const a = Math.atan2(my, mx) + (Math.random() < .5 ? 1.57 : -1.57); e.unD = {x: Math.cos(a), y: Math.sin(a)}; e.np = null; } e.stX = e.x; e.stY = e.y; }
+    if (e.unst > 0){ e.unst--; mx = e.unD.x; my = e.unD.y; [mx, my] = avoidWalls(e, mx, my); }
   }
   { const ml = Math.hypot(mx, my); if (ml > 1.7){ mx = mx/ml*1.7; my = my/ml*1.7; } }
   if (e.slow > 0) e.slow--; if (e.frenzy > 0) e.frenzy--;
@@ -1293,6 +1361,7 @@ function update(){
   for (const B of bosses) bossStep(B);
   if (bossWarn > 0) bossWarn--;
   modeStep();
+  navBudget = 3;
   if (player.dead){ for (const e of enemies) aiStep(e); stepBullets(); droneStep(); sweepFx(); return; }
   let ax = (keys['d']||keys['arrowright']?1:0) - (keys['a']||keys['arrowleft']?1:0);
   let ay = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
@@ -1989,26 +2058,85 @@ const KIND = {base: 'dart', duo: 'twin', sniper: 'needle', burst: 'crescent', ba
   octo: 'spike', cross: 'wide', trio: 'twin', lancers: 'lancer', tesla: 'orb', twinrail: 'twin', ghost: 'delta', hunter: 'lancer', tempest: 'crescent', hail: 'manta',
   titan: 'heavy', cluster: 'fort', citadel: 'fort', bulwark: 'heavy', breaker: 'heavy', rampart: 'fort', plaga: 'hive', rapaces: 'delta', halo: 'ring', aegis: 'saucer',
   aguacero: 'manta', cascada: 'crescent', leviatan: 'carrier', aguja: 'needle', facetas: 'saucer', espejo: 'orb', horizonte: 'ring', remolino: 'ring', fulgor: 'orb', nexo: 'orb'};
-function shipKind(k){ k = k || 'base'; if (KIND[k]) return KIND[k]; const c = CLASSES[k]; return c.drone ? 'carrier' : (c.hp || 1) >= 1.5 ? 'heavy' : c.barrels.length >= 4 ? 'wide' : (c.dm >= 2.4 || c.sp >= 1.9) ? 'lancer' : 'dart'; }
+
+// ---- v29: un casco único por clase ----
+const FUS = (n, w, t = .6, back = -.98) => [[n, 0], [n*.5, w*.55], [.15, w], [-.5, w*.95], [back, w*t], [back, -w*t], [-.5, -w*.95], [.15, -w], [n*.5, -w*.55]];
+const WG = (x0, x1, xt, span, tip, w0 = .2) => [[x0, w0], [xt, span], [xt - tip, span], [x1, w0]];
+const PD = (x, y, len, w, nose = .7) => { const h = len/2; return [[x + h, y], [x + h*nose, y + w], [x - h*.8, y + w], [x - h, y + w*.55], [x - h, y - w*.55], [x - h*.8, y - w], [x + h*nose, y - w]]; };
+const _ln = (g, r, pts, col, w, close) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0]*r, p[1]*r)); if (close) g.closePath(); g.stroke(); };
+const _dot = (g, x, y, rad, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); };
+const NS = {
+  quad:    {wings: [WG(.2, -.6, .2, .5, .8, .1)], parts: [PD(-.1, .5, 1.3, .12), PD(-.2, .88, 1.0, .11)], fus: FUS(1.0, .15, 1, -.9), cock: .45, ck: [.45, .2, .09], eng: [.5, -.5, .88, -.88], ex: -.85, noStripe: 1},
+  heavy:   {wings: [WG(.2, -.6, .2, .4, .8, .15)], parts: [PD(-.15, .56, 1.3, .3, .6)], fus: FUS(1.0, .2, 1, -.9), cock: .5, ck: [.5, .2, .1], eng: [.55, -.55, 0], ex: -.9},
+  arco:    {wings: [WG(.9, .1, 1.3, .72, .2, .14), WG(-.3, -.95, -.7, .85, .3, .15)], fus: FUS(.95, .2, .7), cock: .3, eng: [-.15, .15], extra: (g, r, c, a, lw) => { _ln(g, r, [[1.3, .72], [1.0, .4], [1.15, .2], [.95, 0], [1.15, -.2], [1.0, -.4], [1.3, -.72]], a, lw*.8); } },
+  octo:    {wings: [], arms: {n: 8, len: 1.08, w: .13, a0: .39, tip: .5, tipDot: 1}, fus: ng(8, .5, .5, .39), cock: .1, ck: [.1, .28, .2], eng: [0], ex: -.55, noStripe: 1, noPanel: 1},
+  cross:   {wings: [WG(.15, -.15, 0, 1.0, .3, .14), WG(-.55, -.95, -.9, .45, .2, .14)], fus: FUS(1.4, .17, .8), cock: .6, ck: [.6, .22, .09], eng: [-.1, .1]},
+  trio:    {wings: [WG(.0, -.5, .0, .45, .5, .15)], parts: [PD(-.5, .62, .9, .2)], fus: FUS(1.25, .22, .8), cock: .5, eng: [-.62, .62, 0], ex: -.95, extra: (g, r, c, a, lw) => { _dot(g, 1.0*r, 0, r*.07, a); }},
+  lancers: {wings: [WG(-.3, -.9, -.5, .9, .35, .15)], parts: [PD(.25, .42, 1.9, .08, .35)], fus: FUS(.9, .2, .8), cock: .35, eng: [-.45, .45, 0]},
+  fulgor:  {wings: [[[.6, .14], [.2, .55], [.55, .55], [-.2, 1.0], [-.1, .45], [-.4, .45], [-.6, .14]]], fus: FUS(1.0, .2, .7), cock: .4, eng: [-.2, .2], extra: (g, r, c, a, lw) => { _ln(g, r, [[.9, 0], [.5, .12], [.3, -.12], [-.1, .12], [-.3, -.12], [-.7, .1]], a, lw*.8); }},
+  nexo:    {wings: [], bays: [[.5, .7, .15], [-.1, .95, .15], [-.7, .7, .15]], noStem: 1, fus: ng(6, .55, .55, 0), cock: .1, ck: [.1, .3, .2], eng: [-.2, .2], ex: -.55, extra: (g, r, c, a, lw) => { for (const m of [1, -1]) for (const q of [[.5, .7], [-.1, .95], [-.7, .7]]) _ln(g, r, [[.1, 0], [q[0], q[1]*m]], a, lw*.7); }},
+  tesla:   {wings: [WG(-.2, -.9, -.4, .6, .3, .12)], fus: FUS(1.2, .16, .8), cock: .75, ck: [.75, .18, .08], eng: [0], extra: (g, r, c, a, lw) => { for (const x of [.55, .25, -.05, -.35]){ g.strokeStyle = a; g.lineWidth = lw*.9; g.beginPath(); g.ellipse(x*r, 0, r*.07, r*.3, 0, 0, 7); g.stroke(); } _dot(g, 1.18*r, 0, r*.1, '#fff'); }},
+  twinrail:{wings: [WG(-.4, -.95, -.7, .85, .25, .2)], parts: [PD(.15, .3, 2.0, .07, .9)], fus: FUS(.9, .17, .9), cock: .3, eng: [.3, -.3], ex: -.85},
+  ghost:   {wings: [], dark: 1, fusCol: ['#5d5a86', '#2a2850', '#14122c'], fus: [[1.1, 0], [-.2, .8], [-.55, .95], [-.45, .25], [-.95, 0], [-.45, -.25], [-.55, -.95], [-.2, -.8]], cock: .35, ck: [.35, .22, .09], eng: [-.2, .2], ex: -.85, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.8, 0], [-.2, .55]], c, lw*.6); _ln(g, r, [[.8, 0], [-.2, -.55]], c, lw*.6); }},
+  hunter:  {wings: [WG(.6, .15, .95, .42, .15, .12), WG(-.5, -.9, -.6, .7, .3, .14)], fus: FUS(1.3, .15, .8), cock: .75, ck: [.75, .16, .07], eng: [0], extra: (g, r, c, a, lw) => { g.strokeStyle = a; g.lineWidth = lw*.8; g.beginPath(); g.arc(.35*r, 0, r*.12, 0, 7); g.stroke(); _ln(g, r, [[.2, 0], [.5, 0]], a, lw*.6); _ln(g, r, [[.35, -.15], [.35, .15]], a, lw*.6); }},
+  rail:    {wings: [WG(-.1, -.7, -.4, .4, .2, .1)], fus: FUS(.95, .22, .8), cock: .2, eng: [0], extra: (g, r, c, a, lw) => { g.fillStyle = '#10162a'; g.fillRect(-.7*r, -.07*r, 2.25*r, .14*r); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.strokeRect(-.7*r, -.07*r, 2.25*r, .14*r); g.fillStyle = a; g.fillRect(-.6*r, -.025*r, 2.1*r, .05*r); }},
+  assassin:{wings: [[[.2, .12], [-.6, 1.0], [-.72, 1.0], [-.2, .12]]], fus: FUS(1.3, .14, .5), cock: .55, ck: [.55, .2, .08], eng: [-.1, .1]},
+  prisma:  {wings: [], fus: ng(4, .92, .5, 0), cock: 0, ck: [.02, .24, .14], eng: [0], ex: -.8, noStripe: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.92, 0], [0, .5], [-.92, 0], [0, -.5]], c, lw*.8, true); _ln(g, r, [[0, .5], [0, -.5]], a, lw*.6); _ln(g, r, [[.92, 0], [-.92, 0]], 'rgba(255,255,255,.55)', lw*.5); }},
+  facetas: {wings: [], bays: [[.3, .78, .1], [-.5, .7, .1]], noStem: 1, fus: ng(6, .82, .62, 0), cock: 0, ck: [0, .22, .15], eng: [-.25, .25], ex: -.8, noStripe: 1, extra: (g, r, c, a, lw) => { const P = ng(6, .82, .62, 0); for (const p of P) _ln(g, r, [[0, 0], p], 'rgba(255,255,255,.5)', lw*.5); _ln(g, r, P, a, lw*.8, true); }},
+  espejo:  {wings: [WG(.35, -.35, 0, .85, .4, .26)], fus: [[1.0, 0], [.25, .3], [-.25, .3], [-1.0, 0], [-.25, -.3], [.25, -.3]], cock: 0, ck: [0, .2, .12], eng: [0], ex: -.95, noStripe: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.7, -.1], [.2, .24]], 'rgba(255,255,255,.7)', lw); _ln(g, r, [[-.2, -.24], [-.7, .1]], 'rgba(255,255,255,.7)', lw); }},
+  storm:   {wings: [WG(.7, -.1, 1.05, 1.0, .5, .2), WG(-.3, -.95, -.5, .95, .3, .2)], fus: FUS(1.0, .24, .6), cock: .3, eng: [-.15, .15], rim: 1},
+  mortar:  {wings: [WG(.3, -.5, .3, .85, .4, .5)], fus: [[.8, .3], [.6, .55], [-.7, .58], [-.98, .4], [-.98, -.4], [-.7, -.58], [.6, -.55], [.8, -.3]], cock: .62, ck: [.62, .2, .14], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { g.fillStyle = '#10162a'; g.beginPath(); g.arc(-.1*r, 0, r*.3, 0, 7); g.fill(); g.strokeStyle = a; g.lineWidth = lw*1.3; g.stroke(); _dot(g, -.1*r, 0, r*.13, '#000'); }},
+  graviton:{wings: [], ring: .85, rw: .2, fus: ng(10, .58, .5), cock: .1, ck: [.1, .27, .17], eng: [-.25, .25], ex: -.8, extra: (g, r, c, a, lw) => { _dot(g, 0, 0, r*.17, '#000'); g.strokeStyle = a; g.lineWidth = lw*.7; g.beginPath(); g.arc(0, 0, r*.2, 0, 7); g.stroke(); }},
+  tempest: {wings: [], arms: {n: 3, len: 1.1, w: .3, a0: .2, tip: .3}, fus: ng(8, .42, .42), cock: .1, ck: [.1, .25, .18], eng: [0], ex: -.45, noStripe: 1, noPanel: 1},
+  hail:    {wings: [WG(.2, -.6, .1, .7, .5, .3)], fus: FUS(.9, .35, 1, -.9), cock: .4, ck: [.4, .22, .13], eng: [], ex: -.9, noStripe: 1, extra: (g, r, c, a, lw) => { for (let k = -2; k <= 2; k++){ g.fillStyle = '#eaf6ff'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.6; g.beginPath(); g.arc(-.9*r, k*.2*r, r*.085, 0, 7); g.fill(); g.stroke(); } }},
+  titan:   {wings: [], parts: [PD(.3, .78, .8, .18)], fus: [[1.0, .3], [.9, .6], [-.8, .7], [-1.0, .55], [-1.0, -.55], [-.8, -.7], [.9, -.6], [1.0, -.3]], cock: .6, ck: [.6, .22, .18], eng: [-.45, -.15, .15, .45], ex: -1.0, rim: 1, noStripe: 1},
+  cluster: {wings: [], bays: [[.6, .4, .22], [.1, .72, .22], [-.45, .6, .22], [-.8, .25, .2]], noStem: 1, fus: ng(7, .48, .48), cock: .1, ck: [.1, .26, .2], eng: [0], ex: -.9, noStripe: 1, noPanel: 1},
+  horizonte:{wings: [], ringE: [.98, .32], fus: ng(8, .42, .42), cock: .1, ck: [.1, .26, .18], eng: [-.15, .15], ex: -.85, noStripe: 1},
+  remolino:{wings: [], arcs: .86, arms: {n: 3, len: .7, w: .12, a0: 0}, fus: ng(6, .36, .36), cock: .1, ck: [.1, .2, .15], eng: [0], ex: -.55, noStripe: 1, noPanel: 1},
+  fortress:{wings: [], fus: [[.95, .25], [.8, .55], [-.7, .6], [-.98, .45], [-.98, -.45], [-.7, -.6], [.8, -.55], [.95, -.25]], cock: .25, ck: [.25, .22, .13], eng: [-.35, 0, .35], rim: 1, extra: (g, r, c, a, lw) => { for (const [x, y] of [[.5, .8], [.5, -.8], [-.4, .86], [-.4, -.86]]){ g.fillStyle = '#9aa5c4'; g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.fillRect((x - .17)*r, (y - .17)*r, .34*r, .34*r); g.strokeRect((x - .17)*r, (y - .17)*r, .34*r, .34*r); g.fillStyle = a; g.fillRect((x - .1)*r, (y - .1)*r, .2*r, .2*r); _ln(g, r, [[x, y], [x + .3, y]], '#0b1020', lw*1.8); } }},
+  siege:   {wings: [], fus: [[1.28, 0], [.8, .55], [-.2, .62], [-.95, .5], [-.95, -.5], [-.2, -.62], [.8, -.55]], cock: .1, ck: [.1, .2, .13], eng: [-.3, 0, .3], noStripe: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.95, .38], [.55, 0], [.95, -.38]], c, lw*1.4); _ln(g, r, [[.65, .38], [.25, 0], [.65, -.38]], c, lw*1.4); }},
+  citadel: {wings: [], fus: [[.9, .52], [-.95, .52], [-.95, -.52], [.9, -.52]], cock: .1, ck: [.1, .3, .22], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { for (const [x, y] of [[.7, .68], [.7, -.68], [-.7, .68], [-.7, -.68]]){ g.fillStyle = '#aab4d0'; g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.beginPath(); g.arc(x*r, y*r, r*.23, 0, 7); g.fill(); g.stroke(); g.fillStyle = c; g.beginPath(); g.arc(x*r, y*r, r*.12, 0, 7); g.fill(); for (let k = 0; k < 4; k++){ const q = k*1.5708 + .785; _dot(g, x*r + Math.cos(q)*r*.23, y*r + Math.sin(q)*r*.23, r*.04, a); } } }},
+  bulwark: {wings: [], fus: FUS(.8, .34, .9), cock: .2, ck: [.2, .22, .14], eng: [-.3, 0, .3], extra: (g, r, c, a, lw) => { g.strokeStyle = '#0b1020'; g.lineWidth = r*.3; g.beginPath(); g.arc(-.15*r, 0, r*1.15, -.9, .9); g.stroke(); g.strokeStyle = c; g.lineWidth = r*.17; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = r*.04; g.beginPath(); g.arc(-.15*r, 0, r*1.2, -.7, .3); g.stroke(); }},
+  breaker: {wings: [WG(.2, -.5, .5, .8, .3, .3)], parts: [PD(-.2, .58, 1.1, .17, .5)], fus: FUS(1.0, .3, .8), cock: .35, eng: [.58, -.58, 0], ex: -.8, extra: (g, r, c, a, lw) => { g.fillStyle = '#d6deef'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.9; for (const k of [-1, 0, 1]){ g.beginPath(); g.moveTo(.98*r, k*.2*r); g.lineTo(1.4*r, k*.28*r + (k ? 0 : 0)); g.lineTo(.98*r, k*.2*r + .1*r); g.closePath(); g.fill(); g.stroke(); } }},
+  rampart: {wings: [], fus: [[.45, .95], [-.45, .95], [-.7, .8], [-.7, -.8], [-.45, -.95], [.45, -.95], [.55, -.6], [.55, .6]], cock: 0, ck: [0, .24, .16], eng: [-.6, -.2, .2, .6], ex: -.7, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { g.fillStyle = a; for (let k = -4; k <= 4; k++) g.fillRect(.45*r, (k*.2 - .07)*r, .14*r, .14*r); _ln(g, r, [[.3, -.9], [.3, .9]], c, lw*1.2); }},
+  nube:    {wings: [], bays: [[.5, .55, .3], [.0, .8, .3], [-.55, .62, .28]], noStem: 1, fus: ng(10, .8, .6), fusCol: ['#ffffff', '#dfe9ff', '#aebbe0'], cock: .1, ck: [.1, .26, .17], eng: [-.25, .25], ex: -.85, noStripe: 1, noPanel: 1},
+  plaga:   {wings: [WG(.1, -.4, -.1, .8, .4, .2)], arms: {n: 6, len: 1.0, w: .05, a0: .52, tip: .6}, fus: ng(8, .5, .38), cock: .35, ck: [.35, .2, .13], eng: [], ex: -.9, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { g.fillStyle = shade(c, -.2); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.beginPath(); g.ellipse(-.7*r, 0, r*.36, r*.28, 0, 0, 7); g.fill(); g.stroke(); for (const x of [-.55, -.7, -.85]) _ln(g, r, [[x, -.22], [x, .22]], '#0b1020', lw*.6); }},
+  rapaces: {wings: [WG(.5, -.1, 1.1, .95, .12, .15), WG(-.2, -.95, -.5, .7, .35, .15)], fus: FUS(1.15, .2, .5), cock: .45, eng: [-.12, .12], extra: (g, r, c, a, lw) => { g.fillStyle = '#ffd65a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.beginPath(); g.moveTo(1.15*r, 0); g.lineTo(.85*r, .08*r); g.lineTo(.85*r, -.08*r); g.closePath(); g.fill(); g.stroke(); }},
+  halo:    {wings: [], ring: .92, rw: .08, fus: FUS(.62, .2, .8, -.6), cock: .2, ck: [.2, .18, .1], eng: [-.1, .1], ex: -.6, extra: (g, r, c, a, lw) => { g.strokeStyle = 'rgba(255,240,170,.7)'; g.lineWidth = lw*.5; g.beginPath(); g.arc(0, 0, r*.78, 0, 7); g.stroke(); }},
+  aegis:   {wings: [], fus: ng(16, .9, .7), cock: .1, ck: [.1, .34, .22], eng: [-.4, .4], ex: -.85, rim: 1, extra: (g, r, c, a, lw) => { g.strokeStyle = a; g.lineWidth = r*.1; g.globalAlpha = .85; g.beginPath(); g.arc(0, 0, r*1.1, -1.0, 1.0); g.stroke(); g.globalAlpha = .35; g.lineWidth = r*.22; g.stroke(); g.globalAlpha = 1; }},
+  salvo:   {wings: [[[.75, .15], [.05, 1.05], [-.5, 1.0], [-.95, .42], [-.95, .12]]], fus: FUS(.9, .22, .55), cock: .35, eng: [-.2, .2], extra: (g, r, c, a, lw) => { for (const m of [1, -1]) for (const [x, y] of [[.3, .45], [.0, .66], [-.3, .85]]){ g.fillStyle = '#10162a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.6; g.beginPath(); g.arc(x*r, y*r*m, r*.09, 0, 7); g.fill(); g.stroke(); _dot(g, x*r, y*r*m, r*.045, a); } }},
+  perseguidor:{wings: [WG(.4, -.95, -.9, .8, .3, .18)], fus: FUS(1.0, .2, .6), cock: .2, ck: [.2, .2, .1], eng: [-.15, .15], extra: (g, r, c, a, lw) => { g.strokeStyle = a; g.lineWidth = lw; g.beginPath(); g.arc(.85*r, 0, r*.2, 0, 7); g.stroke(); _ln(g, r, [[.62, 0], [1.08, 0]], a, lw*.6); _ln(g, r, [[.85, -.22], [.85, .22]], a, lw*.6); }},
+  aguacero:{wings: [WG(.3, -.5, -.2, 1.0, .8, .2)], fus: FUS(.95, .22, .8), cock: .5, eng: [-.2, .2], extra: (g, r, c, a, lw) => { for (let k = -3; k <= 3; k++){ g.fillStyle = '#10162a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.5; g.fillRect(-.5*r, (k*.27 - .06)*r, .3*r, .12*r); g.strokeRect(-.5*r, (k*.27 - .06)*r, .3*r, .12*r); _dot(g, -.5*r, k*.27*r, r*.035, a); } }},
+  cascada: {wings: [[[.5, .15], [.5, .4], [.2, .4], [.2, .7], [-.2, .7], [-.2, 1.0], [-.95, 1.0], [-.95, .15]]], fus: FUS(1.0, .2, .8), cock: .4, eng: [-.15, .15]},
+  leviatan:{wings: [WG(.3, -.1, 0, .8, .3, .45), WG(-.5, -1.0, -.8, .9, .4, .3)], fus: [[1.0, 0], [.75, .38], [.2, .55], [-.5, .5], [-1.0, .28], [-1.0, -.28], [-.5, -.5], [.2, -.55], [.75, -.38]], cock: .55, ck: [.55, .13, .09], eng: [-.15, .15], noPanel: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.9, -.2], [.82, 0], [.9, .2]], '#0b1020', lw*.9); for (const k of [-2, -1, 0, 1, 2]) _ln(g, r, [[.1 - Math.abs(k)*.08, k*.1], [-.25 - Math.abs(k)*.08, k*.12]], 'rgba(8,10,24,.35)', lw*.6); }},
+  aguja:   {wings: [WG(-.5, -.95, -.85, .4, .2, .06), WG(.1, -.1, -.1, .3, .3, .05)], fus: [[1.5, 0], [.5, .05], [-.9, .09], [-1, .05], [-1, -.05], [-.9, -.09], [.5, -.05]], cock: .55, ck: [.55, .14, .05], eng: [0], noPanel: 1, noStripe: 1, extra: (g, r, c, a, lw) => { g.fillStyle = a; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.beginPath(); g.moveTo(1.5*r, 0); g.lineTo(1.05*r, .06*r); g.lineTo(1.05*r, -.06*r); g.closePath(); g.fill(); g.stroke(); }},
+};
+const SHIPS = Object.assign({base: SHIP.dart, duo: SHIP.twin, sniper: SHIP.needle, burst: SHIP.crescent, bastion: SHIP.fort, colmena: SHIP.hive, arsenal: SHIP.manta, centinela: SHIP.carrier}, NS);
+const getShip = k => SHIPS[k] || SHIP[k] || SHIP.dart;
+function shipKind(k){ k = k || 'base'; if (SHIPS[k]) return k; if (KIND[k]) return KIND[k]; const c = CLASSES[k]; return c.drone ? 'carrier' : (c.hp || 1) >= 1.5 ? 'heavy' : c.barrels.length >= 4 ? 'wide' : (c.dm >= 2.4 || c.sp >= 1.9) ? 'lancer' : 'dart'; }
 // v21/v22: casco de nave (nariz hacia +x): alas del color del equipo, fuselaje metálico, cabina, toberas
 function paintShip(g, r, color, kind, tier){
-  const S = SHIP[kind], lw = Math.max(1.5, r*.1), T = (pts, fl, k = 1) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0]*r*k, p[1]*r*k*(fl ? -1 : 1))); g.closePath(); };
+  const S = getShip(kind), acc = branchCol(kind) || '#9fb0d0', lw = Math.max(1.5, r*.1), T = (pts, fl, k = 1) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0]*r*k, p[1]*r*k*(fl ? -1 : 1))); g.closePath(); };
   g.lineJoin = 'round'; g.lineCap = 'round';
-  if (S.ring){ g.strokeStyle = '#0b1020'; g.lineWidth = r*.3; g.beginPath(); g.arc(0, 0, r*S.ring, 0, 7); g.stroke(); g.strokeStyle = color; g.lineWidth = r*.17; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = r*.04; g.beginPath(); g.arc(0, 0, r*(S.ring + .04), 3.5, 5.3); g.stroke();
+  if (S.ring){ const rw = S.rw || .17; g.strokeStyle = '#0b1020'; g.lineWidth = r*(rw + .13); g.beginPath(); g.arc(0, 0, r*S.ring, 0, 7); g.stroke(); g.strokeStyle = color; g.lineWidth = r*rw; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = r*.04; g.beginPath(); g.arc(0, 0, r*(S.ring + .03), 3.5, 5.3); g.stroke();
     g.strokeStyle = '#0b1020'; g.lineWidth = r*.1; for (let i = 0; i < 4; i++){ const a = i*1.5708 + .785; g.beginPath(); g.moveTo(Math.cos(a)*r*.5, Math.sin(a)*r*.5); g.lineTo(Math.cos(a)*r*S.ring, Math.sin(a)*r*S.ring); g.stroke(); } }
+  if (S.ringE){ g.save(); g.scale(1, S.ringE[1]/S.ringE[0]); for (const [c0, w0] of [['#0b1020', .3], [color, .17]]){ g.strokeStyle = c0; g.lineWidth = r*w0; g.beginPath(); g.arc(0, 0, r*S.ringE[0], 0, 7); g.stroke(); } g.restore(); }
+  if (S.arcs){ for (const [c0, w0] of [['#0b1020', .3], [color, .17]]){ g.strokeStyle = c0; g.lineWidth = r*w0; for (let i = 0; i < 3; i++){ const a0 = i/3*6.2832 + .3; g.beginPath(); g.arc(0, 0, r*S.arcs, a0, a0 + 1.7); g.stroke(); } } }
+  if (S.arms){ const A = S.arms; for (let i = 0; i < A.n; i++){ g.save(); g.rotate((A.a0 || 0) + i/A.n*6.2832); const L = A.len*r, w = A.w*r; g.beginPath(); g.moveTo(.2*r, -w); g.lineTo(L*.9, -w*(A.tip ?? .45)); g.lineTo(L, 0); g.lineTo(L*.9, w*(A.tip ?? .45)); g.lineTo(.2*r, w); g.closePath(); const gr = g.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, shade(color, -.4)); gr.addColorStop(1, color); g.fillStyle = gr; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke(); if (A.tipDot){ g.fillStyle = acc; g.beginPath(); g.arc(L*.93, 0, w*.45 + 1, 0, 7); g.fill(); } g.restore(); } }
   for (const fl of [false, true]){
     for (const w of S.wings){ T(w, fl); const gr = g.createLinearGradient(-r, 0, r*.4, 0); gr.addColorStop(0, shade(color, -.45)); gr.addColorStop(1, color); g.fillStyle = gr; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.38)'; g.lineWidth = lw*.7; g.beginPath(); g.moveTo(w[0][0]*r, w[0][1]*r*(fl ? -1 : 1)); g.lineTo(w[1][0]*r, w[1][1]*r*(fl ? -1 : 1)); g.stroke(); }
     for (const p of (S.parts || [])){ T(p, fl); const pg = g.createLinearGradient(0, 0, 0, r*.8*(fl ? -1 : 1)); pg.addColorStop(0, '#d6deef'); pg.addColorStop(1, '#6d7898'); g.fillStyle = pg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke(); g.strokeStyle = color; g.lineWidth = r*.07; g.beginPath(); g.moveTo(p[0][0]*r*.7, p[0][1]*r*(fl ? -1 : 1)); g.lineTo(p[4][0]*r*.7, p[4][1]*r*(fl ? -1 : 1)); g.stroke(); }
     if (S.bays) for (const b of S.bays){ const by = b[1]*r*(fl ? -1 : 1); g.fillStyle = '#10162a'; g.beginPath(); g.arc(b[0]*r, by, b[2]*r, 0, 7); g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke(); g.fillStyle = color; g.beginPath(); g.arc(b[0]*r, by, b[2]*r*.55, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b[0]*r - b[2]*r*.15, by - b[2]*r*.15, b[2]*r*.18, 0, 7); g.fill();
-      g.strokeStyle = '#0b1020'; g.lineWidth = lw*1.4; g.beginPath(); g.moveTo(b[0]*r, by*.55); g.lineTo(b[0]*r, by*.8); g.stroke(); }
+      if (!S.noStem){ g.strokeStyle = '#0b1020'; g.lineWidth = lw*1.4; g.beginPath(); g.moveTo(b[0]*r, by*.55); g.lineTo(b[0]*r, by*.8); g.stroke(); } }
   }
-  T(S.fus); const fg = g.createLinearGradient(0, -r*.5, 0, r*.5); fg.addColorStop(0, '#f2f6ff'); fg.addColorStop(.5, '#b4bdd6'); fg.addColorStop(1, '#7c87a4'); g.fillStyle = fg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke();
+  T(S.fus); const fg = g.createLinearGradient(0, -r*.5, 0, r*.5), fc = S.fusCol || ['#f2f6ff', '#b4bdd6', '#7c87a4']; fg.addColorStop(0, fc[0]); fg.addColorStop(.5, fc[1]); fg.addColorStop(1, fc[2]); g.fillStyle = fg; g.fill(); g.strokeStyle = S.dark ? color : '#0b1020'; g.lineWidth = S.dark ? lw*1.4 : lw; g.stroke();
   if (S.rim){ T(S.fus, false, .74); g.strokeStyle = color; g.lineWidth = r*.07; g.stroke(); }
-  else { g.strokeStyle = color; g.lineWidth = r*.09; g.beginPath(); g.moveTo(S.fus[0][0]*r*.7, 0); g.lineTo(-r*.8, 0); g.stroke(); }
-  g.strokeStyle = 'rgba(8,10,24,.3)'; g.lineWidth = Math.max(1, r*.04); for (const x of [-.45, -.7]){ g.beginPath(); g.moveTo(x*r, -r*.16); g.lineTo(x*r, r*.16); g.stroke(); }
+  else if (!S.noStripe){ g.strokeStyle = color; g.lineWidth = r*.09; g.beginPath(); g.moveTo(S.fus[0][0]*r*.7, 0); g.lineTo(-r*.8, 0); g.stroke(); }
+  if (S.extra) S.extra(g, r, color, acc, lw);
+  g.strokeStyle = 'rgba(8,10,24,.3)'; g.lineWidth = Math.max(1, r*.04); if (!S.noPanel) for (const x of [-.45, -.7]){ g.beginPath(); g.moveTo(x*r, -r*.16); g.lineTo(x*r, r*.16); g.stroke(); }
   const ck = S.ck || [S.cock, .26, .13];
-  g.beginPath(); g.ellipse(ck[0]*r, 0, r*ck[1], r*ck[2], 0, 0, 7); const cg = g.createLinearGradient(0, -r*ck[2], 0, r*ck[2]); cg.addColorStop(0, '#e6f8ff'); cg.addColorStop(1, shade(color, -.3)); g.fillStyle = cg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.stroke();
+  g.beginPath(); g.ellipse(ck[0]*r, 0, r*ck[1], r*ck[2], 0, 0, 7); const cg = g.createLinearGradient(0, -r*ck[2], 0, r*ck[2]); cg.addColorStop(0, '#e6f8ff'); cg.addColorStop(1, shade(acc, -.2)); g.fillStyle = cg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(ck[0]*r + r*ck[1]*.25, -r*ck[2]*.3, r*ck[1]*.4, r*ck[2]*.28, 0, 0, 7); g.fill();
   const ex = S.ex || -.98;
   for (const ey of S.eng){ g.fillStyle = '#10162a'; g.fillRect((ex - .06)*r, ey*r - r*.07, r*.16, r*.14); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.strokeRect((ex - .06)*r, ey*r - r*.07, r*.16, r*.14); g.fillStyle = '#ffb347'; g.fillRect((ex - .06)*r, ey*r - r*.035, r*.05, r*.07); }
@@ -2018,7 +2146,7 @@ function paintShip(g, r, color, kind, tier){
 function bodySprite(color, R, flash, kind = 'dart', tier = 0){
   const key = color + '|' + Math.round(R) + '|' + kind + tier + (flash ? 'f' : ''); let sp = _bodySprites.get(key); if (sp) return sp;
   if (flash){ const base = bodySprite(color, R, false, kind, tier); sp = {c: flashOf(base.c), sz: base.sz}; _bodySprites.set(key, sp); return sp; }
-  const r = Math.round(R), sz = Math.round(r*2.5) + 16, c = document.createElement('canvas'); c.width = c.height = sz; const g2 = c.getContext('2d'); g2.translate(sz/2, sz/2); paintShip(g2, r, color, kind, tier);
+  const r = Math.round(R), sz = Math.round(r*3) + 16, c = document.createElement('canvas'); c.width = c.height = sz; const g2 = c.getContext('2d'); g2.translate(sz/2, sz/2); paintShip(g2, r, color, kind, tier);
   sp = {c, sz}; if (_bodySprites.size > 400) _bodySprites.clear(); _bodySprites.set(key, sp); return sp;
 }
 function barrelPath(bl, y0, w){ ctx.beginPath(); ctx.moveTo(0, y0 - 2); ctx.lineTo(bl*.28, y0 - 2); ctx.lineTo(bl, y0 + w*.1); ctx.lineTo(bl, y0 + w*.9); ctx.lineTo(bl*.28, y0 + w + 2); ctx.lineTo(0, y0 + w + 2); ctx.closePath(); }
@@ -2027,7 +2155,7 @@ function drawTank(t){
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(t.x + 5, t.y + 8, R*1.02, R*.92, 0, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.angle);
   { const sp = Math.hypot(t.vx || 0, t.vy || 0), L = R*(.3 + Math.min(1, sp/8)*.95)*(.86 + .14*Math.sin(performance.now()/45 + t.x)), wd = R*.085; ctx.save(); ctx.globalCompositeOperation = 'lighter'; 
-    const SK = SHIP[shipKind(t.cls)], fx = (SK.ex || -.98)*R; for (const ey of SK.eng){ const fy = ey*R; ctx.fillStyle = engineCol(t) || 'rgba(255,140,40,.8)'; ctx.globalAlpha = .8; ctx.beginPath(); ctx.moveTo(fx, fy - wd); ctx.lineTo(fx - L, fy); ctx.lineTo(fx, fy + wd); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(235,245,255,.95)'; ctx.beginPath(); ctx.moveTo(fx, fy - wd*.5); ctx.lineTo(fx - L*.55, fy); ctx.lineTo(fx, fy + wd*.5); ctx.fill(); }
+    const SK = getShip(shipKind(t.cls)), fx = (SK.ex || -.98)*R; for (const ey of SK.eng){ const fy = ey*R; ctx.fillStyle = engineCol(t) || 'rgba(255,140,40,.8)'; ctx.globalAlpha = .8; ctx.beginPath(); ctx.moveTo(fx, fy - wd); ctx.lineTo(fx - L, fy); ctx.lineTo(fx, fy + wd); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(235,245,255,.95)'; ctx.beginPath(); ctx.moveTo(fx, fy - wd*.5); ctx.lineTo(fx - L*.55, fy); ctx.lineTo(fx, fy + wd*.5); ctx.fill(); }
     ctx.restore(); }
   for (const br of cls.barrels){
     ctx.save(); ctx.rotate(br.a); const bl = R + br.len - t.recoil*(br.d ? .6 : 1), y0 = br.o - br.w/2;
@@ -2195,7 +2323,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v28', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v29', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
