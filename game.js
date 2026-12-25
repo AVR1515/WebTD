@@ -1,4 +1,5 @@
-// WebTD - v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
+// WebTD - v61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
+// v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
 // v58: revisión general (menús en móvil, evolución en vertical, borrar progreso incluye naves).
 // v57: 4 poderes nuevos (Glacial, Espinas, Marcador, Impacto) y reequilibrio.
@@ -521,7 +522,7 @@ function drawLabPanel(){
 }
 let labHover = null;
 function drawLabPick(){
-  uiButtons = []; ctx.fillStyle = '#060a1a'; ctx.fillRect(0, 0, W, H);
+  uiButtons = []; drawMenuBg(); ctx.fillStyle = 'rgba(3,6,18,.6)'; ctx.fillRect(0, 0, W, H);
   const cx = W/2, small = H < 520, cw = small ? 104 : 124, chh = small ? 92 : 112, gap = 10, cols = Math.max(2, Math.floor((W - 24 + gap)/(cw + gap))), x0 = cx - (cols*cw + (cols - 1)*gap)/2, topBar = small ? 50 : 70;
   const groups = [['NAVE BASE', 0], ['EVOLUCIÓN I', 1], ['EVOLUCIÓN II', 2], ['EVOLUCIÓN III', 3]];
   let y = topBar + 10 - labScroll, total = 0;
@@ -545,8 +546,8 @@ function drawLabPick(){
     const ab = abilityOf(k); label(ab ? '⚡ ' + ab.name : 'sin habilidad', d.x + cw/2, d.y + chh - (small ? 8 : 10), '10px system-ui', ab ? shipCol(k) : UI.dimmer, 'center', 0);
     if (d.y > topBar - 10) uiButtons.push({x: d.x, y: Math.max(d.y, topBar), w: cw, h: chh, fn: () => { if (!labTouch || labTouch.moved < 10) setLabShip(k); }, lab: 1});
   }
-  ctx.fillStyle = 'rgba(4,6,18,.97)'; ctx.fillRect(0, 0, W, topBar);
-  const narrow = W < 560; label(narrow ? 'ELIGE TU NAVE' : 'LABORATORIO · ELIGE UNA NAVE', narrow ? 14 : cx, small ? 30 : 38, 'bold ' + (small || narrow ? 18 : 24) + 'px system-ui', '#ff9d4a', narrow ? 'left' : 'center', 0);
+  ctx.fillStyle = 'rgba(4,7,20,.96)'; ctx.fillRect(0, 0, W, topBar); { const lg = ctx.createLinearGradient(0, 0, W, 0); lg.addColorStop(0, 'rgba(255,157,74,0)'); lg.addColorStop(.5, 'rgba(255,157,74,.8)'); lg.addColorStop(1, 'rgba(25,198,255,0)'); ctx.fillStyle = lg; ctx.fillRect(0, topBar - 2, W, 2); logoMark(ctx, 28, topBar/2, small ? 15 : 19, {glow: .2}); }
+  const narrow = W < 560; label(narrow ? 'ELIGE TU NAVE' : 'LABORATORIO · ELIGE UNA NAVE', narrow ? 54 : cx, small ? 30 : 38, '900 ' + (small || narrow ? 15 : 21) + 'px Orbitron, system-ui', '#ff9d4a', narrow ? 'left' : 'center', 0);
   if (!small && !narrow) label('Tendrás todas las mejoras al máximo, muñecos de práctica y habilidad con recarga rápida', cx, 58, '12px system-ui', UI.dim, 'center', 0);
   btn(W - 100, 10, 90, 32, 'VOLVER', () => { state = 'play'; }, {col: '#35435f', font: 12, r: 10});
   uiButtons = uiButtons.filter(b => !(b.lab && b.y + b.h < topBar)); labHover = null;
@@ -2957,7 +2958,7 @@ function drawOverlay(){
   drawMenuBg();
   { const e = pageE(); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e)*16); menuScreen(cx, small); ctx.restore(); }
   drawSplash();
-  label('v60', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v61', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -3007,7 +3008,7 @@ function recordsPage(cx, y, small){
   btn(cx - 100, Math.min(y + Math.min(hist.length, rows)*rowH + 8, H - 58), 200, 44, '‹ VOLVER', () => { menuPage = 'logros'; }, {primary: false, font: 15, r: 14});
 }
 function achievementsPage(cx, y, small){
-  btn(12, 10, small ? 120 : 140, 34, 'RÉCORDS ›', () => { menuPage = 'records'; }, {col: '#3b82f6', font: 12, r: 10});
+  if (!(W >= 880 && H >= 640)) btn(12, 10, small ? 120 : 140, 34, 'RÉCORDS ›', () => { menuPage = 'records'; }, {col: '#3b82f6', font: 12, r: 10});
   const n = Object.keys(achDone).length; label('LOGROS · ' + n + '/' + ACH.length, cx, y + (small ? 8 : 14), 'bold ' + (small ? 13 : 15) + 'px system-ui', '#ffd84a', 'center', 0); y += small ? 18 : 30;
   const cols = W >= 720 ? 2 : 1, rowH = 54, rw = cols === 2 ? Math.min((W - 36)/2, 380) : Math.min(W - 24, 460), gap = 10, rows = Math.max(1, Math.floor((H - y - 64)/rowH)), per = rows*cols, pages = Math.ceil(ACH.length/per);
   achPage = Math.max(0, Math.min(pages - 1, achPage));
@@ -3168,25 +3169,30 @@ function heroShip(x, y, k, M){
   for (let i = 0; i < 12; i++){ const ph = ((now/2600) + i/12) % 1, px = x + Math.sin(i*7.3)*100*k, py = y + 30*k - ph*180*k; ctx.globalAlpha = (1 - ph)*.5; ctx.fillStyle = i % 3 ? col : '#ffc83d'; ctx.beginPath(); ctx.arc(px, py, 1.6 + (i % 3), 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
   return cls;
 }
-function menuLobby(){
-  const M = MODES[modeId], now = performance.now(), L = pilotLevel(), dd = dailyEnsure(), dn = dd.list.filter(q => q.done).length;
-  let g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(3,6,18,.82)'); g.addColorStop(.42, 'rgba(3,6,18,.22)'); g.addColorStop(1, 'rgba(3,6,18,.6)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  g = ctx.createLinearGradient(0, H*.55, 0, H); g.addColorStop(0, 'rgba(3,6,18,0)'); g.addColorStop(1, 'rgba(3,6,18,.7)'); ctx.fillStyle = g; ctx.fillRect(0, H*.55, W, H*.45);
+function lobbyBar(act){
+  const L = pilotLevel(), dd = dailyEnsure(), dn = dd.list.filter(q => q.done).length;
   // ---- barra superior ----
   const tb = 66; ctx.fillStyle = 'rgba(5,8,22,.78)'; ctx.fillRect(0, 0, W, tb); g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(255,200,61,0)'); g.addColorStop(.2, 'rgba(255,200,61,.55)'); g.addColorStop(.8, 'rgba(25,198,255,.5)'); g.addColorStop(1, 'rgba(25,198,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, tb - 1.5, W, 1.5);
   const tw0 = drawTitle(36, 42, 28, 'left'); let tx = 36 + tw0 + 38; const ty = touchMode ? 10 : 14;
-  tx += lobbyTab(tx, ty, 'JUGAR', true, null) + 2;
-  tx += lobbyTab(tx, ty, 'NAVES', false, () => { menuPage = 'naves'; navPage = 0; navMsg = null; }) + 6;
-  tx += lobbyTab(tx, ty, 'HANGAR', false, () => { menuPage = 'hangar'; hangarMsg = null; }) + 6;
-  tx += lobbyTab(tx, ty, 'DESAFÍOS', false, () => { menuPage = 'desafios'; }, dn < 3) + 6;
-  tx += lobbyTab(tx, ty, 'LOGROS', false, () => { menuPage = 'logros'; achPage = 0; }) + 6;
-  tx += lobbyTab(tx, ty, 'RÉCORDS', false, () => { menuPage = 'records'; }) + 6;
+  tx += lobbyTab(tx, ty, 'JUGAR', act === 'main', act === 'main' ? null : () => { menuPage = 'main'; }) + 2;
+  tx += lobbyTab(tx, ty, 'NAVES', act === 'naves', () => { menuPage = 'naves'; navPage = 0; navMsg = null; }) + 6;
+  tx += lobbyTab(tx, ty, 'HANGAR', act === 'hangar', () => { menuPage = 'hangar'; hangarMsg = null; }) + 6;
+  tx += lobbyTab(tx, ty, 'DESAFÍOS', act === 'desafios', () => { menuPage = 'desafios'; }, dn < 3) + 6;
+  tx += lobbyTab(tx, ty, 'LOGROS', act === 'logros', () => { menuPage = 'logros'; achPage = 0; }) + 6;
+  tx += lobbyTab(tx, ty, 'RÉCORDS', act === 'records', () => { menuPage = 'records'; }) + 6;
   tx += lobbyTab(tx, ty, tutDone ? 'TUTORIAL' : 'TUTORIAL ★', false, startTutorial) + 2;
-  lobbyTab(tx, ty, 'AJUSTES', false, () => { menuPage = 'ajustes'; });
+  lobbyTab(tx, ty, 'AJUSTES', act === 'ajustes', () => { menuPage = 'ajustes'; });
   btn(W - 36 - 48 - 104 - 12 - 8 - 58, 16, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 13, r: 17});
   { const cw = 104, cx0 = W - 36 - 48 - cw - 12; rr(cx0, 16, cw, 34, 17); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 1.5; ctx.stroke(); coin(cx0 + 20, 33, 10); label(prof.cr, cx0 + 38, 39, 'bold 16px system-ui', '#ffe27a', 'left', 0);
     const ax = W - 36 - 24, ay = 33; ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(ax, ay, 20, 0, 7); ctx.stroke(); ctx.strokeStyle = '#3ed16b'; ctx.beginPath(); ctx.arc(ax, ay, 20, -Math.PI/2, -Math.PI/2 + Math.PI*2*L.cur/L.need); ctx.stroke();
     ctx.fillStyle = '#1c2540'; ctx.beginPath(); ctx.arc(ax, ay, 15, 0, 7); ctx.fill(); label(L.n, ax, ay + 5, 'bold 14px system-ui', '#fff', 'center', 0); }
+}
+function menuLobby(){
+  const M = MODES[modeId], now = performance.now(), L = pilotLevel(), dd = dailyEnsure(), dn = dd.list.filter(q => q.done).length;
+  let g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(3,6,18,.82)'); g.addColorStop(.42, 'rgba(3,6,18,.22)'); g.addColorStop(1, 'rgba(3,6,18,.6)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  g = ctx.createLinearGradient(0, H*.55, 0, H); g.addColorStop(0, 'rgba(3,6,18,0)'); g.addColorStop(1, 'rgba(3,6,18,.7)'); ctx.fillStyle = g; ctx.fillRect(0, H*.55, W, H*.45);
+  lobbyBar('main');
+  const tb = 66;
   // ---- columna izquierda ----
   const lx = 40, lw = Math.min(390, W*.3), bottom = H - 30;
   const jh = 84, jy = bottom - jh; btn(lx, jy, lw, jh, 'JUGAR', () => startGame(), {font: 36, r: 18, pulse: true, col: '#ffc83d'});
@@ -3436,11 +3442,20 @@ function menuScreen(cx, small){
 function menuScreen2(cx, small){
   const wide = W >= 880 && H >= 640;
   if (menuPage === 'main' && wide){ menuLobby(); return; }
+  const WIDEH = wide && menuPage !== 'main';
+  if (WIDEH){
+    let g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(3,6,18,.55)'); g.addColorStop(1, 'rgba(3,6,18,.7)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const act = {naves: 'naves', hangar: 'hangar', desafios: 'desafios', logros: 'logros', records: 'records', ajustes: 'ajustes', acces: 'ajustes', controles: 'ajustes', datos: 'ajustes', setup: 'main', modos: 'main', online: 'main'}[menuPage] || '';
+    lobbyBar(act);
+    const yy = 84;
+    ({ajustes: settingsPage, modos: modesPage, controles: controlsPage, datos: dataPage, acces: accPage, hangar: hangarPageUI, naves: navesPageUI, desafios: dailyPageUI, logros: achievementsPage, records: recordsPage})[menuPage] ? ({ajustes: settingsPage, modos: modesPage, controles: controlsPage, datos: dataPage, acces: accPage, hangar: hangarPageUI, naves: navesPageUI, desafios: dailyPageUI, logros: achievementsPage, records: recordsPage})[menuPage](cx, yy, small) : (menuPage === 'online' ? NET.page(cx, yy, small) : 0);
+    if (menuPage !== 'setup') return;
+  }
   const compactH = H < 700;
   const tsize = small ? 30 : Math.min(compactH ? 52 : 70, W/9), ty = small ? 40 : compactH ? 62 : Math.max(80, H*.13);
-  const tw = drawTitle(cx, ty, tsize, 'center');
-  if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'rapaces', '#ff5f6d'); ctx.restore(); }
-  let y = ty + (small ? 12 : compactH ? 16 : 24);
+  const tw = WIDEH ? 0 : drawTitle(cx, ty, tsize, 'center');
+  if (!WIDEH && W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'rapaces', '#ff5f6d'); ctx.restore(); }
+  let y = WIDEH ? 84 : ty + (small ? 12 : compactH ? 16 : 24);
   if (menuPage === 'main'){
     btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (W >= 380) btn(170, 10, 86, 34, 'NAVES', () => { menuPage = 'naves'; navPage = 0; navMsg = null; }, {primary: false, font: 12, r: 10}); btn(10, 10, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 12, r: 10}); btn(76, 10, 86, 34, 'ONLINE', () => { menuPage = 'online'; }, {col: '#19a8e6', font: 12, r: 10});  if (W >= 640 && !small) profChip(264, 10, Math.min(190, W - 264 - 116), 32);
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
