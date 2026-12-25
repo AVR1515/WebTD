@@ -1,4 +1,5 @@
-// Neon Siege - v39: menú principal rediseñado tipo lobby de juego profesional (barra superior, héroe con plataforma, tarjeta de modo, desafío diario).
+// Neon Siege - v40: iPad/tablet (controles y botones grandes, áreas seguras), PWA instalable (manifest, service worker, iconos), todo con táctil.
+// v39: menú principal rediseñado tipo lobby de juego profesional (barra superior, héroe con plataforma, tarjeta de modo, desafío diario).
 // v38: las naves eléctricas (Arco Voltaico, Fulgor, Nexo, Tesla) lanzan rayos automáticos que saltan entre enemigos.
 // v37: naves con torretas automáticas que apuntan y disparan solas (Torreta, Fortín, Artillera).
 // v36: mejora final dorada 'Maestría' (tecla 7), tope de puntos útiles.
@@ -25,11 +26,14 @@
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W, H;
-let quality = 2, dpr = 1, showStats = false;
+let quality = 2, dpr = 1, showStats = false, BIG = false;
+const coarse = (() => { try { return navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches; } catch(e){ return false; } })();
+let touchMode = coarse, STICK_R = 60;
 function resize(){
   W = innerWidth; H = innerHeight;
   dpr = quality >= 2 ? Math.min(window.devicePixelRatio || 1, 2) : 1;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  BIG = Math.min(W, H) >= 600 && (touchMode || coarse); STICK_R = BIG ? 84 : 60;
 }
 addEventListener('resize', resize); resize();
 
@@ -436,7 +440,7 @@ function labShapes(){ for (let i = 0; i < 14; i++) spawnShape(); }
 const ABIL_INFO = {dash: 'Impulso hacia delante con escudo breve', focus: 'Cadencia de disparo muy alta unos segundos', pulse: 'Onda que daña y repele a los cercanos y borra balas', bulwark: 'Escudo grueso temporal', frenzy: 'Frenesí: tus drones/proyectiles aceleran', barrage: 'Lanza 8 misiles teledirigidos en círculo'};
 function drawLabPanel(){
   if (state !== 'play') return;
-  const ab = abilityOf(player.cls), small = H < 560, pw = small ? 196 : 224, px = W - pw - 8, bh = small ? 24 : 30, gap = 5;
+  const ab = abilityOf(player.cls), small = H < 560, pw = small ? 196 : 224, px = W - pw - 8, bh = small ? 24 : touchMode && BIG ? 42 : 30, gap = 5;
   const items = [
     ['CAMBIAR NAVE (L)', () => { state = 'labpick'; }, '#ff9d4a'],
     [ab ? (player.abilCd > 0 ? ab.name + ' ' + Math.ceil(player.abilCd/60) + 's' : '⚡ ' + ab.name.toUpperCase() + ' (E)') : 'SIN HABILIDAD', () => useAbility(), ab ? ab.col : '#35435f'],
@@ -569,15 +573,15 @@ addEventListener('mousedown', e => {
 addEventListener('mouseup', () => mouse.down = false);
 
 // ---------- Controles táctiles ----------
-let touchMode = false;
+
 const moveStick = {id: null, ox: 0, oy: 0, x: 0, y: 0};
 const aimStick  = {id: null, ox: 0, oy: 0, x: 0, y: 0};
 let uiButtons = [];
-const STICK_R = 60;
+
 function hitButton(x, y){ for (let i = uiButtons.length-1; i >= 0; i--){ const b = uiButtons[i]; if (x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h) return b; } return null; }
 function stickVec(st){ const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); const m = Math.min(1, d / STICK_R); return {x: d ? dx/d*m : 0, y: d ? dy/d*m : 0, m}; }
 cv.addEventListener('touchstart', e => {
-  e.preventDefault(); touchMode = true; initAudio();
+  e.preventDefault(); if (!touchMode){ touchMode = true; resize(); } initAudio();
   if (state === 'tree'){ const t0 = e.changedTouches[0]; const b0 = hitButton(t0.clientX, t0.clientY); if (b0) b0.fn(); else treeTouchY = t0.clientY; return; }
   for (const t of e.changedTouches){
     const b = hitButton(t.clientX, t.clientY);
@@ -600,6 +604,19 @@ function endTouch(e){ e.preventDefault(); for (const t of e.changedTouches) for 
 cv.addEventListener('touchend', endTouch, {passive: false});
 cv.addEventListener('touchcancel', endTouch, {passive: false});
 addEventListener('contextmenu', e => e.preventDefault());
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => addEventListener(ev, e => e.preventDefault()));
+let lastTapT = 0; addEventListener('touchend', e => { const n = Date.now(); if (n - lastTapT < 320) e.preventDefault(); lastTapT = n; }, {passive: false});
+// ---- instalar como app (iPhone/iPad: Compartir > Añadir a pantalla de inicio) ----
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = (() => { try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch(e){ return false; } })();
+let installHide = (() => { try { return localStorage.getItem('ns_inst') === '1'; } catch(e){ return false; } })();
+function installHint(){
+  if (standalone || installHide || !isIOS || state !== 'menu' || menuPage !== 'main') return;
+  const wide = W >= 880 && H >= 640, w = Math.min(W - 24, wide ? 470 : 560), h = 46, x = wide ? Math.round(W*.5 - w/2 + 60) : W/2 - w/2, y = wide ? 76 : H - h - 10;
+  panel(x, y, w, h, 14, 'rgba(79,216,255,.5)');
+  label('Instala el juego: pulsa  ⎙ Compartir  y  “Añadir a pantalla de inicio”', x + 16, y + h/2 + 5, (w < 420 ? 11 : 13) + 'px system-ui', '#e6ebff', 'left', 0);
+  btn(x + w - 40, y + 9, 32, 32, '✕', () => { installHide = true; try { localStorage.setItem('ns_inst', '1'); } catch(e){} }, {primary: false, font: 14, r: 10});
+}
 
 function respawn(){ run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {es:undefined,esT:0,kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:'base',x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0,mast:0}}); }
 // ---------- Audio (WebAudio sintetizado) ----------
@@ -1969,17 +1986,17 @@ function draw(){
   // pista de controles (se desvanece)
   if (!T && pl.time < 60*14){ ctx.globalAlpha = Math.min(1, (60*14 - pl.time)/60); label('WASD mover · ratón apuntar · clic disparar · 1-6 mejoras · E habilidad · T árbol · P pausa', cx0 + 2, cy0 + ch + 20, '12px system-ui', '#d0d8ea'); ctx.globalAlpha = 1; }
   // ---- botones: sonido / pausa / árbol ----
-  { const sx = cx0 + cw + (T ? 6 : 10), sy = cy0, ss = T ? 28 : 34, hot = muted;
+  { const sx = cx0 + cw + (T ? 6 : 10), sy = cy0, ss = T ? (BIG ? 46 : 28) : 34, hot = muted;
     panel(sx, sy, ss, ss, 9); ctx.strokeStyle = hot ? '#ff8fa3' : '#7dff9a'; ctx.fillStyle = hot ? '#ff8fa3' : '#7dff9a'; ctx.lineWidth = 2; ctx.lineCap = 'round';
     const mx0 = sx + ss/2 - 6, my0 = sy + ss/2; ctx.beginPath(); ctx.moveTo(mx0, my0 - 3); ctx.lineTo(mx0 + 4, my0 - 3); ctx.lineTo(mx0 + 9, my0 - 7); ctx.lineTo(mx0 + 9, my0 + 7); ctx.lineTo(mx0 + 4, my0 + 3); ctx.lineTo(mx0, my0 + 3); ctx.closePath(); ctx.fill();
     if (hot){ ctx.beginPath(); ctx.moveTo(mx0 + 12, my0 - 5); ctx.lineTo(mx0 + 19, my0 + 5); ctx.moveTo(mx0 + 19, my0 - 5); ctx.lineTo(mx0 + 12, my0 + 5); ctx.stroke(); }
     else { ctx.beginPath(); ctx.arc(mx0 + 9, my0, 5, -.9, .9); ctx.stroke(); ctx.beginPath(); ctx.arc(mx0 + 9, my0, 9, -.9, .9); ctx.stroke(); }
     uiButtons.push({x: sx, y: sy, w: ss, h: ss, fn: () => { muted = !muted; saveAudioPrefs(); }}); }
-  { const bx = T ? W - 14 - 112 : W/2 + 228, by = T ? 132 : 14;
-    if (state === 'play'){ panel(bx, by, 36, 32, 9); ctx.fillStyle = '#fff'; rr(bx + 11, by + 9, 5, 14, 2); ctx.fill(); rr(bx + 20, by + 9, 5, 14, 2); ctx.fill(); uiButtons.push({x: bx, y: by, w: 36, h: 32, fn: togglePause});
-      const tx = bx + 42; panel(tx, by, 70, 32, 9, 'rgba(255,216,74,.45)'); label('ÁRBOL', tx + 35, by + 21, 'bold 12px system-ui', '#ffd84a', 'center', 0); uiButtons.push({x: tx, y: by, w: 70, h: 32, fn: toggleTree}); } }
+  { const pw0 = BIG ? 56 : 36, ph0 = BIG ? 48 : 32, tw0 = BIG ? 104 : 70, bx = T ? W - 14 - pw0 - 6 - tw0 : W/2 + 228, by = T ? (BIG ? 138 : 132) : 14;
+    if (state === 'play'){ panel(bx, by, pw0, ph0, 9); ctx.fillStyle = '#fff'; rr(bx + pw0/2 - 8, by + ph0/2 - 7, 5, 14, 2); ctx.fill(); rr(bx + pw0/2 + 3, by + ph0/2 - 7, 5, 14, 2); ctx.fill(); uiButtons.push({x: bx, y: by, w: pw0, h: ph0, fn: togglePause});
+      const tx = bx + pw0 + 6; panel(tx, by, tw0, ph0, 9, 'rgba(255,216,74,.45)'); label('ÁRBOL', tx + tw0/2, by + ph0/2 + 5, 'bold ' + (BIG ? 15 : 12) + 'px system-ui', '#ffd84a', 'center', 0); uiButtons.push({x: tx, y: by, w: tw0, h: ph0, fn: toggleTree}); } }
   // ---- vida / escudo / XP (abajo al centro) ----
-  { const bw = T ? 260 : 360, x0 = W/2 - bw/2, hpH = T ? 18 : 22, hpY = H - (T ? 62 : 72), xpH = T ? 11 : 14, xpY = hpY + hpH + 6, f = pl.maxHp > 0 ? pl.hp / pl.maxHp : 0;
+  { const bw = T ? (BIG ? 380 : 260) : 360, x0 = W/2 - bw/2, hpH = T ? 18 : 22, hpY = H - (T ? 62 : 72), xpH = T ? 11 : 14, xpY = hpY + hpH + 6, f = pl.maxHp > 0 ? pl.hp / pl.maxHp : 0;
     const c1 = f > .5 ? '#3df08a' : f > .25 ? '#ffc93d' : '#ff3b5c', c2 = f > .5 ? '#b6ff6b' : f > .25 ? '#ff9f1c' : '#ff7a5c';
     bar(x0, hpY, bw, hpH, f, c1, c2);
     { const em = esMaxOf(pl), ef = pl.es === undefined ? 1 : Math.max(0, pl.es/em), eh = T ? 6 : 8, ey = hpY - eh - 3; bar(x0, ey, bw, eh, ef, '#2fa8e0', '#8fe6ff');
@@ -2002,7 +2019,7 @@ function draw(){
     // habilidad
     const ab = abilityOf(pl.cls);
     if (ab && !pl.dead){
-      const R = T ? 30 : 29, ax = T ? W - 250 : x0 - 90, ay = T ? H - 56 : H - 38, ready = pl.abilCd <= 0;
+      const R = T ? (BIG ? 48 : 30) : 29, ax = T ? W - (BIG ? 2*STICK_R + 110 : 250) : x0 - 90, ay = T ? H - (BIG ? 76 : 56) : H - 38, ready = pl.abilCd <= 0;
       ctx.save(); if (ready){ ctx.shadowColor = ab.col; ctx.shadowBlur = 16 + 6*Math.sin(nowMs/200); }
       const rg = ctx.createRadialGradient(ax, ay - 8, 4, ax, ay, R); rg.addColorStop(0, ready ? 'rgba(40,52,100,.95)' : 'rgba(20,26,52,.95)'); rg.addColorStop(1, 'rgba(8,12,30,.95)');
       ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(ax, ay, R, 0, 7); ctx.fill(); ctx.restore();
@@ -2032,25 +2049,25 @@ function draw(){
         uiButtons.push({x: px + 6, y, w: pw - 12, h: rowH - 3, fn: () => doUpgrade(i)});
       });
     } else {
-      const rowH = Math.min(34, (H - 190)/STATS.length), bh = rowH - 4, bw = 150, px = 12, py = 108;
+      const rowH = Math.min(BIG ? 56 : 34, (H - 190)/STATS.length), bh = rowH - 5, bw = BIG ? 220 : 150, px = 12, py = BIG ? 116 : 108;
       STATS.forEach((st, i) => { const y = py + i*rowH, lvl = pl.up[st.k] || 0, can = pl.points > 0 && lvl < (st.max || 7) && !(st.gold && !goldReady(pl));
         panel(px, y, bw, bh, 8, can ? 'rgba(255,216,74,.6)' : null); ctx.save(); rr(px + 2, y + 2, bw - 4, bh - 4, 6); ctx.clip(); ctx.globalAlpha = can ? .9 : .5; ctx.fillStyle = st.color; ctx.fillRect(px + 2, y + 2, (bw - 4) * lvl/(st.max || 7), bh - 4); ctx.restore();
-        label(st.name, px + 9, y + bh/2 + 4, 'bold 12px system-ui', '#fff'); uiButtons.push({x: px, y, w: bw, h: bh, fn: () => doUpgrade(i)}); });
+        label(st.name, px + 10, y + bh/2 + 5, 'bold ' + (BIG ? 16 : 12) + 'px system-ui', '#fff'); uiButtons.push({x: px, y, w: bw, h: bh, fn: () => doUpgrade(i)}); });
       label('+' + pl.points + ' mejoras', px, py - 10, 'bold 14px system-ui', '#ffd84a');
     }
   }
   // ---- elección de clase ----
   { const opts = pendingClasses();
     if (opts){
-      const free0 = T ? 160 : 262, free1 = W - (T ? 200 : 170), cxm = (free0 + free1)/2;
-      const minW = T ? 100 : 150, cols = Math.max(1, Math.min(opts.length, Math.floor((free1 - free0 + 10)/(minW + 10))));
-      const bw = Math.min(T ? 190 : 176, (free1 - free0)/cols - 10), bh = T ? 34 : 64, rows = Math.ceil(opts.length/cols), y0 = T ? 56 : H - 112 - rows*(bh + 8);
+      const free0 = T ? (BIG ? 250 : 160) : 262, free1 = W - (T ? 200 : 170), cxm = (free0 + free1)/2;
+      const minW = T ? (BIG ? 130 : 100) : 150, cols = Math.max(1, Math.min(opts.length, Math.floor((free1 - free0 + 10)/(minW + 10))));
+      const bw = Math.min(T ? 190 : 176, (free1 - free0)/cols - 10), bh = T ? (BIG ? 54 : 34) : 64, rows = Math.ceil(opts.length/cols), y0 = T ? (BIG ? 70 : 56) : H - 112 - rows*(bh + 8);
       const pulse = .5 + .5*Math.sin(nowMs/260);
       label('¡EVOLUCIÓN ' + (DEPTH[pl.cls] + 1) + '/3!' + (T ? '' : '  ·  T para ver el árbol'), cxm, y0 - 12, 'bold 15px system-ui', '#ffd84a', 'center');
       opts.forEach((c, i) => {
         const r = (i / cols) | 0, inRow = Math.min(cols, opts.length - r*cols), x0 = cxm - (inRow*(bw + 10) - 10)/2, x = x0 + (i % cols)*(bw + 10), y = y0 + r*(bh + 8);
         panel(x, y, bw, bh, 12, 'rgba(255,216,74,' + (.5 + .4*pulse) + ')');
-        if (T){ label(CLASSES[c].name, x + bw/2, y + bh/2 + 5, 'bold ' + (bw < 140 ? 12 : 14) + 'px system-ui', '#fff', 'center'); }
+        if (T){ label(CLASSES[c].name, x + bw/2, y + bh/2 + 5, 'bold ' + (BIG ? 16 : bw < 140 ? 12 : 14) + 'px system-ui', '#fff', 'center'); }
         else {
           drawTankIcon(x + 34, y + bh/2, 22, c, '#19c6ff'); ctx.strokeStyle = 'rgba(25,198,255,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 34, y + bh/2, 26, 0, 7); ctx.stroke();
           label(CLASSES[c].name, x + 68, y + bh/2 + 5, 'bold 14px system-ui', '#fff', 'left');
@@ -2109,7 +2126,7 @@ function draw(){
       label(me ? (badgeSym() ? badgeSym() + ' ' : '') + pl.name : t.name, rx + 40, y + rowH2 - 6, (me ? 'bold ' : '') + '12px system-ui', me ? '#fff' : '#dde4f2', 'left', 0);
       label(t.score, rx + rw - 12, y + rowH2 - 6, 'bold 12px system-ui', me ? '#fff' : '#d0d8ea', 'right', 0); }); }
   // ---- historial de bajas ----
-  { const rowH2 = T ? 19 : 22, nr = Math.min(T ? 4 : 6, enemies.length + 1); let fy = 14 + 28 + nr*rowH2 + 6 + 10; ctx.font = 'bold 12px system-ui';
+  { const rowH2 = T ? 19 : 22, nr = Math.min(T ? 4 : 6, enemies.length + 1); let fy = 14 + 28 + nr*rowH2 + 6 + 10 + (T ? (BIG ? 62 : 44) : 0); ctx.font = 'bold 12px system-ui';
     for (const k of killFeed){ const age = nowMs - k.t; if (age > 6500) continue; const a = Math.min(1, (6500 - age)/600, age/120 + .3), w2 = ctx.measureText(k.txt).width + 24, x2 = W - 14 - w2;
       ctx.globalAlpha = a; rr(x2, fy, w2, 22, 8); ctx.fillStyle = 'rgba(14,19,32,.78)'; ctx.fill(); if (k.mine){ ctx.fillStyle = UI.gold; rr(x2, fy, 4, 22, 2); ctx.fill(); }
       label(k.txt, x2 + 13, fy + 15, 'bold 12px system-ui', k.mine ? '#fff' : UI.dim, 'left', 0); ctx.globalAlpha = 1; fy += 26; } }
@@ -2156,7 +2173,7 @@ function drawSticks(){
     }
     const v = stickVec(st);
     ctx.globalAlpha = .35; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(st.ox, st.oy, STICK_R, 0, 7); ctx.fill();
-    ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(st.ox + v.x*STICK_R, st.oy + v.y*STICK_R, 26, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(st.ox + v.x*STICK_R, st.oy + v.y*STICK_R, STICK_R*.43, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   };
   dr(moveStick, '#ffffff', {x: STICK_R + 40, y: H - STICK_R - 40, t: 'MOVER'});
   dr(aimStick, '#ff8f6b', {x: W - STICK_R - 40, y: H - STICK_R - 40, t: 'DISPARAR'});
@@ -2682,7 +2699,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v39', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v40', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2817,10 +2834,10 @@ function modeRow(id, x, y, w, h){
 }
 const lerp = (a, b, k) => a + (b - a)*k;
 function lobbyTab(x, y, txt, on, fn, dot){
-  ctx.font = 'bold 14px system-ui'; const w = ctx.measureText(txt).width + 34, h = 38, h0 = hov(x, y, w, h);
+  ctx.font = 'bold 14px system-ui'; const w = ctx.measureText(txt).width + 34, h = touchMode ? 46 : 38, h0 = hov(x, y, w, h);
   if (on){ rr(x, y, w, h, 10); ctx.fillStyle = '#eef2fa'; ctx.fill(); }
   else if (h0){ rr(x, y, w, h, 10); ctx.fillStyle = 'rgba(255,255,255,.09)'; ctx.fill(); }
-  label(txt, x + w/2, y + 25, 'bold 14px system-ui', on ? '#10162a' : h0 ? '#fff' : '#cbd5ea', 'center', 0);
+  label(txt, x + w/2, y + h/2 + 5, 'bold 14px system-ui', on ? '#10162a' : h0 ? '#fff' : '#cbd5ea', 'center', 0);
   if (dot){ ctx.fillStyle = '#ff5a5f'; ctx.beginPath(); ctx.arc(x + w - 9, y + 9, 5, 0, 7); ctx.fill(); ctx.strokeStyle = '#0b1020'; ctx.lineWidth = 2; ctx.stroke(); }
   if (fn) uiButtons.push({x, y, w, h, fn}); return w;
 }
@@ -2855,7 +2872,7 @@ function menuLobby(){
   g = ctx.createLinearGradient(0, H*.55, 0, H); g.addColorStop(0, 'rgba(3,6,18,0)'); g.addColorStop(1, 'rgba(3,6,18,.7)'); ctx.fillStyle = g; ctx.fillRect(0, H*.55, W, H*.45);
   // ---- barra superior ----
   const tb = 66; ctx.fillStyle = 'rgba(5,8,22,.78)'; ctx.fillRect(0, 0, W, tb); g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(255,200,61,0)'); g.addColorStop(.2, 'rgba(255,200,61,.55)'); g.addColorStop(.8, 'rgba(25,198,255,.5)'); g.addColorStop(1, 'rgba(25,198,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, tb - 1.5, W, 1.5);
-  const tw0 = drawTitle(36, 42, 28, 'left'); let tx = 36 + tw0 + 38; const ty = 14;
+  const tw0 = drawTitle(36, 42, 28, 'left'); let tx = 36 + tw0 + 38; const ty = touchMode ? 10 : 14;
   tx += lobbyTab(tx, ty, 'JUGAR', true, null) + 6;
   tx += lobbyTab(tx, ty, 'HANGAR', false, () => { menuPage = 'hangar'; hangarMsg = null; }) + 6;
   tx += lobbyTab(tx, ty, 'DESAFÍOS', false, () => { menuPage = 'desafios'; }, dn < 3) + 6;
@@ -3011,6 +3028,9 @@ function settingsPage(cx, y, small){
   btn(cx - 100, Math.min(y, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 16, r: 14});
 }
 function menuScreen(cx, small){
+  const _r = menuScreen2(cx, small); installHint(); return _r;
+}
+function menuScreen2(cx, small){
   const wide = W >= 880 && H >= 640;
   if (menuPage === 'main' && wide){ menuLobby(); return; }
   const compactH = H < 700;
