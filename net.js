@@ -51,19 +51,24 @@ NET.onMsg = m => {
 };
 // ---------- ANFITRIÓN ----------
 NET.hostStart = () => {
-  modeId = 'infinito'; startGame('infinito'); run.online = true; NET.frame = 0; NET.ev = []; NET.mode = 'host'; player.nid = 'h';
+  modeId = NET.teams ? 'equipos' : 'infinito'; startGame(modeId); run.online = true; NET.frame = 0; NET.ev = []; NET.mode = 'host'; player.nid = 'h';
 };
 NET.addRemote = (id, name) => {
   if (NET.mode !== 'host') return;
+  const TM = run.mode === 'equipos';
+  let tmSel = 'b'; if (TM){ const ca = 1 + enemies.filter(o => o.tm === 'a').length, cb = enemies.filter(o => o.tm === 'b').length; tmSel = ca < cb ? 'a' : 'b'; }
   spawnEnemy(); const e = enemies[enemies.length - 1];
   Object.assign(e, {remote: true, rid: id, nid: id, name: name || 'Piloto', level: 1, xp: 0, points: 0, score: 0, kills: 0, cls: 'base', hp: 100, maxHp: 100, r: 26, shield: 120, dead: false, respT: 0, slow: 0, frenzy: 0, abilCd: 0,
     up: {regen: 0, maxHp: 0, bdmg: 0, bspd: 0, reload: 0, move: 0, mast: 0}, team: 'r' + id, color: NET.COLORS[(+id.slice(1) || 0) % NET.COLORS.length], inp: {ax: 0, ay: 0, ang: 0, fire: false}, ai: undefined});
-  const p = freeSpot(40); e.x = p.x; e.y = p.y; e.vx = e.vy = 0; e.target = null;
+  let p = freeSpot(40);
+  if (TM){ e.tm = tmSel; e.color = TEAM_COL[tmSel]; for (let i = 0; i < 4; i++) gainXp(e, xpNeed(e.level)); e.hp = e.maxHp = derived(e).maxHp; p = freeNear(teamBase(tmSel).x, teamBase(tmSel).y, 40);
+    const bot = enemies.find(o => o !== e && !o.remote && !o.dummy && o.tm === tmSel); if (bot){ enemies.splice(enemies.indexOf(bot), 1); for (let j = drones.length - 1; j >= 0; j--) if (drones[j].owner === bot) drones.splice(j, 1); } }
+  e.x = p.x; e.y = p.y; e.vx = e.vy = 0; e.target = null;
   NET.peers.set(id, {e, last: performance.now(), init: false});
-  NET.sendTo(id, {k: 'init', world: WORLD, mapId, rocks, walls, lavas, id});
+  NET.sendTo(id, {k: 'init', world: WORLD, mapId, rocks, walls, lavas, id, teams: TM, tg: run.tkTarget});
   feed(e.name + ' se unió', false);
 };
-NET.dropRemote = id => { const p = NET.peers.get(id); if (!p) return; const i = enemies.indexOf(p.e); if (i >= 0) enemies.splice(i, 1); for (let j = drones.length - 1; j >= 0; j--) if (drones[j].owner === p.e) drones.splice(j, 1); NET.peers.delete(id); feed(p.e.name + ' salió', false); };
+NET.dropRemote = id => { const p = NET.peers.get(id); if (!p) return; const i = enemies.indexOf(p.e); if (i >= 0) enemies.splice(i, 1); for (let j = drones.length - 1; j >= 0; j--) if (drones[j].owner === p.e) drones.splice(j, 1); NET.peers.delete(id); if (run.mode === 'equipos') enemyRespawns.push(90); feed(p.e.name + ' salió', false); };
 NET.sendTo = (id, d) => NET.send({t: 'to', id, d});
 NET.onInput = (id, d) => {
   const p = NET.peers.get(id); if (!p || !d) return; const e = p.e; p.last = performance.now();
@@ -71,15 +76,16 @@ NET.onInput = (id, d) => {
   else if (d.k === 'up'){ if (!e.dead && e.points > 0 && STATS[d.i]){ const S = STATS[d.i]; if (S.gold && !goldReady(e)) return; if (e.up[S.k] < (S.max || 7)){ e.up[S.k]++; e.points--; } } }
   else if (d.k === 'cls'){ const o = e.dead ? null : nextOptions(e.cls, e.level); if (o && o[d.i]){ const before = derived(e).maxHp; e.cls = o[d.i]; e.hp += Math.max(0, derived(e).maxHp - before); ring(e.x, e.y, '#ffd84a', 160, 7); } }
   else if (d.k === 'ab'){ useAbility(e); }
-  else if (d.k === 'resp'){ if (e.dead && e.respT <= 100) NET.respawnRemote(e); }
+  else if (d.k === 'resp'){ if (e.dead && e.respT <= 100 && run.mode !== 'equipos') NET.respawnRemote(e); }
 };
 NET.respawnRemote = e => {
+  if (run.mode === 'equipos' && e.tm){ const B = teamBase(e.tm), p = freeNear(B.x, B.y, 40); Object.assign(e, {x: p.x, y: p.y, vx: 0, vy: 0, hp: derived(e).maxHp, shield: 260, dead: false, slow: 0, frenzy: 0, rapid: 0, abilCd: 0}); for (let j = drones.length - 1; j >= 0; j--) if (drones[j].owner === e) drones.splice(j, 1); ring(p.x, p.y, TEAM_COL[e.tm], 200, 8); return; }
   const p = freeSpot(40); Object.assign(e, {x: p.x, y: p.y, vx: 0, vy: 0, hp: 100, maxHp: 100, level: 1, xp: 0, points: 0, score: 0, kills: 0, cls: 'base', r: 26, shield: 120, dead: false, slow: 0, frenzy: 0, rapid: 0, abilCd: 0, up: {regen: 0, maxHp: 0, bdmg: 0, bspd: 0, reload: 0, move: 0, mast: 0}});
   for (let j = drones.length - 1; j >= 0; j--) if (drones[j].owner === e) drones.splice(j, 1);
 };
 // paso de un tanque remoto (sustituye a aiStep)
 NET.remoteStep = e => {
-  if (e.dead){ if (e.respT > 0) e.respT--; else if (e.respT < -600) NET.respawnRemote(e); else e.respT--; return; }
+  if (e.dead){ if (run.mode === 'equipos'){ if (--e.respT <= 0) NET.respawnRemote(e); return; } if (e.respT > 0) e.respT--; else if (e.respT < -600) NET.respawnRemote(e); else e.respT--; return; }
   const d = derived(e), i = e.inp;
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= .85;
@@ -105,7 +111,7 @@ NET.frameHost = () => {
     const near = a => NET.ser(a, c);
     const msg = {k: 's', f: NET.frame, me: id, t: tanks.filter(t => Math.hypot(t.x - c.x, t.y - c.y) < 2400 || t === me), sh: near(shapes), b: near(bullets), d: near(drones), bo: bosses, pk: near(pickups), rn: run.t, ev: evs,
       rank: tanks.filter(t => !t.dead).sort((a, b) => b.score - a.score).slice(0, 6).map(t => [t.name, t.score, t.nid]),
-      ev2: activeEvent ? {kind: activeEvent.kind} : null};
+      ev2: activeEvent ? {kind: activeEvent.kind} : null, tk: run.tk || null, tg: run.tkTarget, ov: run.result ? (run.win ? 'a' : 'b') : null};
     if (NET.ws && NET.ws.readyState === 1) NET.ws.send('{"t":"to","id":"' + id + '","d":' + NET.json(msg) + '}');
   }
 };
@@ -118,7 +124,7 @@ NET.onHostMsg = d => {
     NET.mode = 'client'; NET.status = ''; WORLD = d.world; mapId = d.mapId; MAP = MAPS[mapId];
     for (const [a, b] of [[rocks, d.rocks], [walls, d.walls], [lavas, d.lavas]]){ a.length = 0; a.push(...b); }
     for (const a of [bullets, bosses, drones, pickups, arcs, shapes, enemies, texts, rings, flashes, particles, debris]) a.length = 0;
-    killFeed.length = 0; run = {mode: 'infinito', online: true, t: 0, over: false, bossesDone: 0, tutStep: 0, moved: 0}; state = 'play'; menuPage = 'main'; initAudio();
+    killFeed.length = 0; run = {mode: d.teams ? 'equipos' : 'infinito', tk: d.teams ? {a: 0, b: 0} : undefined, tkTarget: d.tg, rez: 0, online: true, t: 0, over: false, bossesDone: 0, tutStep: 0, moved: 0}; state = 'play'; menuPage = 'main'; initAudio();
     Object.assign(player, {x: WORLD / 2, y: WORLD / 2, vx: 0, vy: 0, dead: false, nid: NET.myId, name: (playerName || 'Piloto').trim()}); NET.lastSnap = performance.now(); NET.ownerMap = null;
     activeEvent = null; try { buildNav && 0; } catch (e) {}
   } else if (d.k === 's'){ NET.applySnap(d); }
@@ -141,6 +147,8 @@ NET.applySnap = s => {
   fill(bullets, s.b); fill(drones, s.d);
   for (const a of [bullets, drones]) for (const o of a) if (typeof o.owner === 'string') o.owner = map[o.owner] || null;
   run.t = s.rn; NET.rank = s.rank;
+  if (s.tk){ run.mode = 'equipos'; run.tk = s.tk; run.tkTarget = s.tg; run.rez = player.dead ? Math.max(0, player.respT || 0) : 0; }
+  if (s.ov && state === 'play'){ const w = s.ov === player.tm; run.over = true; run.win = w; run.result = {win: w, title: w ? '¡VICTORIA DE TU EQUIPO!' : 'DERROTA', sub: 'Azul ' + s.tk.a + ' · Rojo ' + s.tk.b + ' · tus bajas ' + player.kills, stars: 0, isNew: false, score: player.score, kills: player.kills, level: player.level, time: run.t}; state = 'end'; run.endT = performance.now(); try { sfx(w ? 'level' : 'boom'); } catch (e) {} }
   for (const e of s.ev) NET.playEv(e);
 };
 NET.playEv = e => {
@@ -186,15 +194,15 @@ NET.hud = () => {
   if (!NET.mode) return;
   const txt = 'ONLINE · SALA ' + NET.code + (NET.mode === 'host' ? ' · ' + (NET.peers.size + 1) + ' jugadores' : ' · ' + (NET.ping | 0) + ' ms');
   ctx.save(); ctx.font = 'bold 12px system-ui'; const tw = ctx.measureText(txt).width + 20; ctx.restore();
-  const x = W / 2 - tw / 2, y = 8;
+  const eq = run.mode === 'equipos', x = eq ? 12 : W / 2 - tw / 2, y = eq ? 104 : 8;
   ctx.fillStyle = 'rgba(10,16,32,.72)'; ctx.strokeStyle = 'rgba(25,198,255,.6)'; ctx.lineWidth = 1.5; rr(x, y, tw, 24, 12); ctx.fill(); ctx.stroke();
-  label(txt, W / 2, y + 16, 'bold 12px system-ui', '#8fe9ff', 'center', 0);
+  label(txt, x + tw / 2, y + 16, 'bold 12px system-ui', '#8fe9ff', 'center', 0);
 };
 // ---------- pantalla de menú ----------
 NET.page = (cx, y, small) => {
   if (!NET.srv && !NET._i){ NET._i = 1; NET.srv = NET.defaultUrl(); }
   label('MULTIJUGADOR ONLINE', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 22 : 36;
-  const w = Math.min(W - 24, 460), x0 = cx - w / 2, ph = small ? 316 : 332;
+  const w = Math.min(W - 24, 460), x0 = cx - w / 2, ph = small ? 366 : 382;
   panel(x0, y, w, ph, 16); let yy = y + 16;
   const field = (name, val, f, ph2) => {
     label(name, x0 + 18, yy + 4, 'bold 11px system-ui', UI.dimmer, 'left', 0);
@@ -204,6 +212,7 @@ NET.page = (cx, y, small) => {
     label((val || ph2) + (on && Math.floor(performance.now() / 500) % 2 ? '|' : ''), fx + 12, yy + 35, 'bold 15px ui-monospace, monospace', val ? UI.text : UI.dimmer, 'left', 0); yy += 60;
   };
   field('SERVIDOR', NET.srv, 'srv', 'ej. localhost:8080  o  mi-servidor.com');
+  btn(x0 + 18, yy, w - 36, 36, NET.teams ? 'MODO: EQUIPOS (azul contra rojo)' : 'MODO: TODOS CONTRA TODOS', () => { NET.teams = !NET.teams; }, {col: NET.teams ? '#ff8f6b' : '#35435f', font: 12, r: 12}); yy += 44;
   btn(x0 + 18, yy, w - 36, 42, 'CREAR SALA (SERÉ EL ANFITRIÓN)', NET.createRoom, {col: UI.green, font: 13, r: 12}); yy += 56;
   field('CÓDIGO DE SALA', NET.codeIn, 'code', 'ABCD');
   btn(x0 + 18, yy, w - 36, 42, 'UNIRSE A LA SALA', NET.joinRoom, {col: '#3b82f6', font: 13, r: 12}); yy += 54;

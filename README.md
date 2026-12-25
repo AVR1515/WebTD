@@ -29,3 +29,6 @@ El servidor es un único proceso Node (`server.js`) que sirve el juego y las sal
 - Comprobación: `GET /health` devuelve `{"ok":true,"rooms":N}`.
 
 **Servidor desplegado:** https://neon-siege-wgwp.onrender.com (Render, plan gratuito, se despliega solo con cada push a `main`). Abre esa URL, pulsa ONLINE y juega; desde GitHub Pages escribe `neon-siege-wgwp.onrender.com` en *Servidor*.
+
+### Equipos online (v56)
+Al crear una sala se puede elegir *Equipos*: azul contra rojo, los jugadores humanos sustituyen a bots de su equipo, reaparecen en su base y la partida termina para todos cuando un equipo llega a la meta de bajas.

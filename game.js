@@ -1,4 +1,5 @@
-// Neon Siege - v55: candado sobre rivales cuya nave aún no tienes.
+// Neon Siege - v56: equipos online (azul contra rojo, aparición en base, fin de partida compartido).
+// v55: candado sobre rivales cuya nave aún no tienes.
 // v54: naves bloqueadas (se desbloquean derrotándolas), nave elegida en el lobby, color propio por nave.
 // v53: cascos propios para los 6 poderes nuevos, equilibrio (BAL aplicado de verdad), IA con distancia preferida.
 // v52: 6 poderes nuevos (vampiro, búmeran, sombra, lanzallamas, minas, láser).
@@ -1374,7 +1375,7 @@ function killTank(t, killer){
   if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (!t.remote && t.cls && t.cls !== 'base') unlockShip(t.cls); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y); NET.pushEv({k: 'boom', x: t.x, y: t.y, c: t.color});
-  if (t.remote){ t.dead = true; t.respT = 150; t.hp = 0; for (let j = drones.length-1; j >= 0; j--) if (drones[j].owner === t) drones.splice(j, 1); return; }
+  if (t.remote){ t.dead = true; t.respT = run.mode === 'equipos' ? 240 : 150; t.hp = 0; for (let j = drones.length-1; j >= 0; j--) if (drones[j].owner === t) drones.splice(j, 1); return; }
   enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab') enemyRespawns.push(90);
 }
 function nearestTarget(b, range, prefTanks){
@@ -2302,7 +2303,7 @@ function draw(){
     label(v, px2 + pw2 - 10, py2 + 20, 'bold 14px system-ui', vc, 'right', 0);
   }
   if (run.mode === 'lab') drawLabPanel();
-  if (run.mode === 'equipos' && player.dead && run.rez > 0){ label('TU NAVE FUE DESTRUIDA', W/2, H*.34, 'bold 26px system-ui', '#ff8f9a', 'center'); label('Reapareces en ' + Math.ceil(run.rez/60) + 's en la base azul', W/2, H*.34 + 28, '15px system-ui', '#d0d8ea', 'center'); }
+  if (run.mode === 'equipos' && player.dead && run.rez > 0){ label('TU NAVE FUE DESTRUIDA', W/2, H*.34, 'bold 26px system-ui', '#ff8f9a', 'center'); label('Reapareces en ' + Math.ceil(run.rez/60) + 's en la base ' + (player.tm === 'b' ? 'roja' : 'azul'), W/2, H*.34 + 28, '15px system-ui', '#d0d8ea', 'center'); }
   // ---- evento activo ----
   if (activeEvent){
     const ev = activeEvent, by = (bosses[0] ? 46 : 14) + topOff, bw = Math.min(300, W - 380 > 200 ? 300 : 220), left = W/2 - bw/2, k = 1 - ev.t/ev.dur;
@@ -2843,8 +2844,8 @@ function drawOverlay(){
     if (R.isNew) label('¡NUEVO RÉCORD!', cx, qy + 52, 'bold 14px system-ui', '#ffd84a', 'center', 0);
     if (!sm) rewardLine(cx, qy + 86, 16);
     const by3 = py + ph - (sm ? 62 : 128);
-    if (sm){ btn(cx - 150, by3 + 10, 146, 42, 'OTRA VEZ', () => startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 15, r: 12, pulse: true}); btn(cx + 4, by3 + 10, 146, 42, 'MENÚ', goMenu, {primary: false, font: 15, r: 12}); }
-    else { btn(cx - 130, by3, 260, 50, run.mode === 'tutorial' ? 'JUGAR AHORA' : 'JUGAR DE NUEVO', () => startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 18, r: 14, pulse: true}); btn(cx - 130, by3 + 62, 260, 42, 'MENÚ PRINCIPAL', goMenu, {primary: false, font: 15, r: 12}); }
+    if (sm){ btn(cx - 150, by3 + 10, 146, 42, NET.mode ? 'SALIR' : 'OTRA VEZ', () => NET.mode ? goMenu() : startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 15, r: 12, pulse: true}); btn(cx + 4, by3 + 10, 146, 42, 'MENÚ', goMenu, {primary: false, font: 15, r: 12}); }
+    else { btn(cx - 130, by3, 260, 50, run.mode === 'tutorial' ? 'JUGAR AHORA' : NET.mode ? 'SALIR DE LA SALA' : 'JUGAR DE NUEVO', () => NET.mode ? goMenu() : startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 18, r: 14, pulse: true}); btn(cx - 130, by3 + 62, 260, 42, 'MENÚ PRINCIPAL', goMenu, {primary: false, font: 15, r: 12}); }
     if (!touchMode && !sm) label('Enter repetir · Esc menú', cx, py + ph - 12, '11px system-ui', '#76839d', 'center', 0);
     return;
   }
@@ -2873,7 +2874,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v55', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v56', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
