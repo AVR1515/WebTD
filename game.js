@@ -1,4 +1,5 @@
-// Neon Siege - v57: 4 poderes nuevos (Glacial, Espinas, Marcador, Impacto) y reequilibrio.
+// Neon Siege - v58: revisión general (menús en móvil, evolución en vertical, borrar progreso incluye naves).
+// v57: 4 poderes nuevos (Glacial, Espinas, Marcador, Impacto) y reequilibrio.
 // v56: equipos online (azul contra rojo, aparición en base, fin de partida compartido).
 // v55: candado sobre rivales cuya nave aún no tienes.
 // v54: naves bloqueadas (se desbloquean derrotándolas), nave elegida en el lobby, color propio por nave.
@@ -2269,9 +2270,9 @@ function draw(){
   // ---- elección de clase ----
   { const opts = pendingClasses();
     if (opts){
-      const free0 = T ? (BIG ? 250 : 160) : 262, free1 = W - (T ? 200 : 170), cxm = (free0 + free1)/2;
+      const NAR = T && W < 520, free0 = NAR ? 8 : T ? (BIG ? 250 : 160) : 262, free1 = NAR ? W - 8 : W - (T ? 200 : 170), cxm = (free0 + free1)/2;
       const minW = T ? (BIG ? 130 : 100) : 150, cols = Math.max(1, Math.min(opts.length, Math.floor((free1 - free0 + 10)/(minW + 10))));
-      const bw = Math.min(T ? 190 : 176, (free1 - free0)/cols - 10), bh = T ? (BIG ? 54 : 34) : 64, rows = Math.ceil(opts.length/cols), y0 = T ? (BIG ? 70 : 56) : H - 112 - rows*(bh + 8);
+      const bw = Math.min(T ? 190 : 176, (free1 - free0)/cols - 10), bh = T ? (BIG ? 54 : 34) : 64, rows = Math.ceil(opts.length/cols), y0 = NAR ? Math.round(H*.61) : T ? (BIG ? 70 : 56) : H - 112 - rows*(bh + 8);
       const pulse = .5 + .5*Math.sin(nowMs/260);
       label('¡EVOLUCIÓN ' + (DEPTH[pl.cls] + 1) + '/3!' + (T ? '' : '  ·  T para ver el árbol'), cxm, y0 - 12, 'bold 15px system-ui', '#ffd84a', 'center');
       opts.forEach((c, i) => {
@@ -2894,7 +2895,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v57', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v58', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2932,7 +2933,7 @@ function recordsPage(cx, y, small){
   y += Math.ceil(ids.length/cols)*(chh + gap) + 6;
   label('ÚLTIMAS PARTIDAS', cx, y + 8, 'bold 10px system-ui', UI.dimmer, 'center', 0); y += 18;
   const lw = Math.min(W - 24, 640), lx = cx - lw/2, rowH = small ? 30 : 34, rows = Math.max(1, Math.floor((H - y - 66)/rowH));
-  if (!hist.length) label('Aún no has jugado ninguna partida. ¡Tu historial aparecerá aquí!', cx, y + 40, '14px system-ui', UI.dim, 'center', 0);
+  if (!hist.length){ wrapText('Aún no has jugado ninguna partida. ¡Tu historial aparecerá aquí!', Math.min(W - 40, 420), '14px system-ui').forEach((l, i) => label(l, cx, y + 24 + i*18, '14px system-ui', UI.dim, 'center', 0)); y += 56; }
   hist.slice(0, rows).forEach((h, i) => { const M = MODES[h.m] || MODES.infinito, yy = y + i*rowH;
     rr(lx, yy, lw, rowH - 4, 8); ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.07)'; ctx.fill(); ctx.fillStyle = M.col; ctx.fillRect(lx, yy + 4, 3, rowH - 12);
     const dt = new Date(h.d), ds = dt.getDate() + '/' + (dt.getMonth() + 1);
@@ -2983,7 +2984,7 @@ function modeCard(id, x, y, w, h, compact, after){
   const iy = y + (compact ? 28 : 42); ctx.globalAlpha = on ? .22 : .12; ctx.fillStyle = M.col; ctx.beginPath(); ctx.arc(x + w/2, iy, compact ? 20 : 27, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   modeIcon(id, x + w/2, iy, compact ? 11 : 15, M.col);
   label(M.name, x + w/2, y + (compact ? 62 : 86), 'bold ' + (compact ? 11 : 14) + 'px system-ui', on ? '#fff' : UI.text, 'center', 0);
-  if (!compact){ wrapText(M.desc, w - 20, '11px system-ui').slice(0, 3).forEach((l, i) => label(l, x + w/2, y + 103 + i*14, '11px system-ui', UI.dim, 'center', 0)); label(recText(id), x + w/2, y + h - 9, 'bold 11px system-ui', M.col, 'center', 0); }
+  if (!compact){ wrapText(M.desc, w - 20, '11px system-ui').slice(0, Math.max(0, Math.min(3, Math.floor((h - 30 - 103)/14) + 1))).forEach((l, i) => label(l, x + w/2, y + 103 + i*14, '11px system-ui', UI.dim, 'center', 0)); label(recText(id), x + w/2, y + h - 9, 'bold 11px system-ui', M.col, 'center', 0); }
   uiButtons.push({x, y, w, h, fn: () => { setMode(id); if (after) after(); }});
 }
 function nameField(x, y, w, h){
@@ -3200,7 +3201,7 @@ function dataPage(cx, y, small){
   row(0, 'Calidad gráfica', 'Auto baja los efectos si va lento', (yy, rx2) => seg(rx2 - 105, yy + rh/2 - 16, ['auto', 'high', 'low'], id => ({auto: 'Auto', high: 'Alta', low: 'Baja'})[id], qSet, setQuality, () => UI.gold, 210));
   row(1, 'Copia de seguridad', 'Guarda tu progreso en un archivo', (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'EXPORTAR', exportProgress, {col: UI.green, font: 12, r: 10}));
   row(2, 'Restaurar copia', 'Desde archivo o pegando el texto', (yy, rx2) => { btn(rx2 - 170, yy + rh/2 - 17, 108, 34, 'ARCHIVO', importProgress, {col: '#3b82f6', font: 12, r: 10}); btn(rx2 - 56, yy + rh/2 - 17, 56, 34, 'PEGAR', pasteImport, {col: '#3b82f6', font: 11, r: 10}); });
-  row(3, 'Borrar progreso', 'Récords, logros, estadísticas', (yy, rx2) => { const armed = resetArm > 0 && performance.now() - resetArm < 3000; btn(rx2 - 170, yy + rh/2 - 17, 170, 34, armed ? '¿SEGURO? PULSA OTRA VEZ' : 'BORRAR PROGRESO', () => { if (armed){ achDone = {}; lstats = {}; records = {}; hist = []; bestScore = 0; tutDone = false; adapt = 0; for (const k of ['ns_ach', 'ns_stats', 'ns_rec', 'ns_best', 'ns_tut', 'ns_adapt', 'ns_hist']) try { localStorage.removeItem(k); } catch(e){} resetArm = 0; dataMsg = 'Progreso borrado.'; } else resetArm = performance.now(); }, {col: UI.red, font: armed ? 10 : 12, r: 10}); });
+  row(3, 'Borrar progreso', 'Récords, logros, naves, estadísticas', (yy, rx2) => { const armed = resetArm > 0 && performance.now() - resetArm < 3000; btn(rx2 - 170, yy + rh/2 - 17, 170, 34, armed ? '¿SEGURO? PULSA OTRA VEZ' : 'BORRAR PROGRESO', () => { if (armed){ achDone = {}; lstats = {}; records = {}; hist = []; bestScore = 0; tutDone = false; adapt = 0; shipsOwn = {base: 1}; selShip = 'base'; for (const k of ['ns_ach', 'ns_stats', 'ns_rec', 'ns_best', 'ns_tut', 'ns_adapt', 'ns_hist', 'ns_ships', 'ns_selship']) try { localStorage.removeItem(k); } catch(e){} resetArm = 0; dataMsg = 'Progreso borrado.'; } else resetArm = performance.now(); }, {col: UI.red, font: armed ? 10 : 12, r: 10}); });
   y += rows*rh + 12 + 12;
   if (dataMsg){ wrapText(dataMsg, w, '12px system-ui').slice(0, 2).forEach((l, i) => label(l, cx, y + 10 + i*16, '12px system-ui', '#ffc83d', 'center', 0)); y += 36; }
   btn(cx - 100, Math.min(y + 8, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'ajustes'; }, {primary: false, font: 16, r: 14});
@@ -3233,15 +3234,16 @@ function controlsPage(cx, y, small){
     const tx = touchMode ? 'Pantalla táctil: joystick izquierdo mueve, derecho apunta y dispara.' : 'Fijas: 1-7 mejoras · Z X C V B G clase · M sonido · N música · F rendimiento · L laboratorio';
     label(tx, cx, y + 14, '11px system-ui', UI.dimmer, 'center', 0); y += 26;
     label(pad.on ? 'MANDO: ' + pad.name : 'MANDO (conecta uno y pulsa un botón)', cx, y + 10, 'bold 10px system-ui', pad.on ? UI.green : UI.dimmer, 'center', 0);
-    [['Stick izq.', 'mover'], ['Stick der.', 'apuntar+disparar'], ['R2 / R1', 'disparar'], ['A', 'habilidad'], ['X', 'mejora'], ['D-pad ↑↓', 'elegir mejora'], ['Y', 'árbol'], ['Start', 'pausa']].forEach((q, i) => { const col = i % 4, row = Math.floor(i/4), qx = cx - 210 + col*140; label(q[0], qx, y + 32 + row*30, 'bold 11px system-ui', UI.gold, 'left', 0); label(q[1], qx, y + 46 + row*30, '11px system-ui', UI.dim, 'left', 0); });
-    y += 96;
+    [['Stick izq.', 'mover'], ['Stick der.', 'apuntar+disparar'], ['R2 / R1', 'disparar'], ['A', 'habilidad'], ['X', 'mejora'], ['D-pad ↑↓', 'elegir mejora'], ['Y', 'árbol'], ['Start', 'pausa']].forEach((q, i) => { const nc = W >= 480 ? 4 : 2, cwd = W >= 480 ? 140 : Math.min(170, (W - 24)/2), col = i % nc, row = Math.floor(i/nc), qx = cx - (nc*cwd)/2 + 10 + col*cwd; label(q[0], qx, y + 32 + row*30, 'bold 11px system-ui', UI.gold, 'left', 0); label(q[1], qx, y + 46 + row*30, '11px system-ui', UI.dim, 'left', 0); });
+    y += W >= 480 ? 96 : 156;
   }
-  btn(cx - 215, Math.min(y, H - 62), 200, 46, 'RESTABLECER', () => { for (const k of BIND_IDS) BIND[k] = BIND_DEF[k][0]; saveBind(); rebinding = null; rebindMsg = 'Teclas restablecidas.'; }, {primary: false, font: 14, r: 14});
-  btn(cx + 15, Math.min(y, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'ajustes'; rebinding = null; }, {primary: false, font: 16, r: 14});
+  const cbw = Math.min(200, (W - 36)/2);
+  btn(cx - cbw - 8, Math.min(y, H - 62), cbw, 46, 'RESTABLECER', () => { for (const k of BIND_IDS) BIND[k] = BIND_DEF[k][0]; saveBind(); rebinding = null; rebindMsg = 'Teclas restablecidas.'; }, {primary: false, font: 14, r: 14});
+  btn(cx + 8, Math.min(y, H - 62), cbw, 46, '‹ VOLVER', () => { menuPage = 'ajustes'; rebinding = null; }, {primary: false, font: 16, r: 14});
 }
 function modesPage(cx, y, small){
   label('ELEGIR MODO DE JUEGO', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 22 : 40;
-  const gap = 12, cols = W >= 1000 ? 4 : W >= 640 ? 3 : 2, cw = Math.min(210, (W - 24 - gap*(cols - 1))/cols), ch = small ? 74 : 156, x0 = cx - (cols*cw + (cols - 1)*gap)/2, back = () => { menuPage = 'main'; };
+  const gap = 12, cols = W >= 1000 ? 4 : W >= 640 ? 3 : 2, cw = Math.min(210, (W - 24 - gap*(cols - 1))/cols), rowsN0 = Math.ceil(MODE_IDS.length/cols), ch = small ? 74 : Math.max(84, Math.min(156, (H - y - 80)/rowsN0 - gap)), x0 = cx - (cols*cw + (cols - 1)*gap)/2, back = () => { menuPage = 'main'; };
   MODE_IDS.forEach((id, i) => modeCard(id, x0 + (i%cols)*(cw + gap), y + Math.floor(i/cols)*(ch + gap), cw, ch, small, back));
   const rowsN = Math.ceil(MODE_IDS.length/cols); y += rowsN*(ch + gap) + 8;
   btn(cx - 100, Math.min(y, H - 62), 200, 46, '‹ VOLVER', back, {primary: false, font: 16, r: 14});
@@ -3275,7 +3277,7 @@ function cosmThumb(kind, it, x, y, w, h){
 }
 function hangarPageUI(cx, y, small){
   label('HANGAR', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0);
-  const chW = 150; coin(cx + Math.min(W/2 - 24, 230) - chW + 22, y + (small ? 4 : 10), 9); label(prof.cr, cx + Math.min(W/2 - 24, 230) - chW + 38, y + (small ? 9 : 16), 'bold 16px system-ui', '#ffe27a', 'left', 0);
+  { const bx = W - 92; coin(bx, y + (small ? 4 : 10), 9); label(prof.cr, bx + 16, y + (small ? 9 : 16), 'bold 16px system-ui', '#ffe27a', 'left', 0); }
   y += small ? 18 : 32;
   // vista previa de la nave
   const prev = !small && H >= 560, pvH = prev ? 118 : 0;
@@ -3348,12 +3350,12 @@ function menuScreen2(cx, small){
   const wide = W >= 880 && H >= 640;
   if (menuPage === 'main' && wide){ menuLobby(); return; }
   const compactH = H < 700;
-  const tsize = small ? 36 : Math.min(compactH ? 52 : 70, W/9), ty = small ? 40 : compactH ? 62 : Math.max(80, H*.13);
+  const tsize = small ? 30 : Math.min(compactH ? 52 : 70, W/9), ty = small ? 40 : compactH ? 62 : Math.max(80, H*.13);
   const tw = drawTitle(cx, ty, tsize, 'center');
   if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'rapaces', '#ff5f6d'); ctx.restore(); }
   let y = ty + (small ? 12 : compactH ? 16 : 24);
   if (menuPage === 'main'){
-    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (W >= 440) btn(170, 10, 86, 34, 'NAVES', () => { menuPage = 'naves'; navPage = 0; navMsg = null; }, {primary: false, font: 12, r: 10}); btn(10, 10, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 12, r: 10}); btn(76, 10, 86, 34, 'ONLINE', () => { menuPage = 'online'; }, {col: '#19a8e6', font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
+    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (W >= 380) btn(170, 10, 86, 34, 'NAVES', () => { menuPage = 'naves'; navPage = 0; navMsg = null; }, {primary: false, font: 12, r: 10}); btn(10, 10, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 12, r: 10}); btn(76, 10, 86, 34, 'ONLINE', () => { menuPage = 'online'; }, {col: '#19a8e6', font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 640 && !small) profChip(264, 10, Math.min(190, W - 264 - 116), 32);
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
