@@ -1775,31 +1775,56 @@ function shapeSprite(color, sides, R, flash){
   sp = {c, sz}; if (_shapeSprites.size > 300) _shapeSprites.clear(); _shapeSprites.set(key, sp); return sp;
 }
 const _bodySprites = new Map();
+const ng = (n, rx, ry, o = 0, cx = 0) => Array.from({length: n}, (_, i) => [cx + Math.cos(o + i/n*6.2832)*rx, Math.sin(o + i/n*6.2832)*ry]);
+const SLIM = [[1.0, 0], [.4, .14], [-.95, .14], [-.95, -.14], [.4, -.14]];
 const SHIP = {
   dart:    {wings: [[[.25, .18], [-.6, .98], [-.98, .98], [-.78, .16]]], fus: [[1.15, 0], [.6, .15], [.05, .27], [-.7, .25], [-.98, .15], [-.98, -.15], [-.7, -.25], [.05, -.27], [.6, -.15]], cock: .3, eng: [-.15, .15]},
   wide:    {wings: [[[.35, .2], [-.1, 1.02], [-.98, 1.02], [-.85, .18]], [[.68, .16], [.38, .62], [.16, .18]]], fus: [[1.1, 0], [.6, .17], [.05, .3], [-.7, .28], [-.98, .17], [-.98, -.17], [-.7, -.28], [.05, -.3], [.6, -.17]], cock: .32, eng: [-.2, 0, .2]},
   heavy:   {wings: [[[.1, .45], [-.3, 1.0], [-.9, 1.0], [-.8, .42]]], fus: [[1.0, 0], [.62, .38], [-.2, .5], [-.95, .42], [-.95, -.42], [-.2, -.5], [.62, -.38]], cock: .3, eng: [-.28, 0, .28]},
   lancer:  {wings: [[[-.05, .14], [-.78, .72], [-1.0, .74], [-.86, .14]]], fus: [[1.3, 0], [.5, .1], [-.2, .18], [-.95, .2], [-1, .1], [-1, -.1], [-.95, -.2], [-.2, -.18], [.5, -.1]], cock: .55, eng: [0]},
   carrier: {wings: [[[.1, .3], [-.2, .62], [-.8, .62], [-.8, .28]]], bays: [[-.15, .8, .27]], fus: [[.95, 0], [.55, .3], [-.2, .4], [-.8, .32], [-.95, .15], [-.95, -.15], [-.8, -.32], [-.2, -.4], [.55, -.3]], cock: .38, eng: [-.14, .14]},
+  // v22: cascos nuevos
+  delta:   {wings: [[[.55, .1], [-.98, 1.02], [-.98, .1]]], fus: [[1.0, 0], [.3, .2], [-.95, .2], [-.95, -.2], [.3, -.2]], cock: .3, eng: [-.2, .2], rim: 1},
+  twin:    {wings: [[[.1, .12], [.1, .55], [-.55, .55], [-.55, .12]]], parts: [[[.95, .6], [.6, .72], [-.7, .74], [-.98, .64], [-.98, .46], [-.7, .42], [.6, .44]]], fus: [[1.05, 0], [.4, .16], [-.95, .16], [-.95, -.16], [.4, -.16]], cock: .45, ck: [.45, .22, .1], eng: [-.6, .6, 0]},
+  needle:  {wings: [[[-.25, .08], [-.85, .5], [-1.02, .5], [-.95, .08]], [[.35, .06], [.1, .3], [-.05, .08]]], fus: [[1.45, 0], [.3, .08], [-.9, .15], [-1, .08], [-1, -.08], [-.9, -.15], [.3, -.08]], cock: .62, ck: [.62, .2, .075], eng: [0]},
+  crescent:{wings: [[[.6, .2], [1.0, .98], [.55, .98], [-.2, .2]], [[-.45, .18], [-1.0, .82], [-1.02, .22]]], fus: [[1.0, 0], [.45, .2], [-.6, .26], [-.98, .15], [-.98, -.15], [-.6, -.26], [.45, -.2]], cock: .3, eng: [-.15, .15], rim: 1},
+  fort:    {wings: [[[.35, .52], [.35, .95], [-.6, .95], [-.6, .52]]], fus: [[.98, .22], [.78, .5], [-.7, .56], [-.98, .4], [-.98, -.4], [-.7, -.56], [.78, -.5], [.98, -.22]], cock: .35, ck: [.4, .26, .15], eng: [-.3, 0, .3], rim: 1},
+  hive:    {wings: [[[.0, .55], [.1, .9], [-.4, .96], [-.5, .55]]], bays: [[-.05, .85, .2], [-.55, .8, .17]], fus: ng(10, .88, .72), cock: .15, ck: [.2, .3, .2], eng: [-.25, .25], ex: -.84, rim: 1},
+  manta:   {wings: [[[.75, .15], [.05, 1.05], [-.5, 1.0], [-.95, .42], [-.95, .12]]], bays: [[-.1, .62, .15]], fus: [[.9, 0], [.4, .22], [-.6, .24], [-.98, .12], [-.98, -.12], [-.6, -.24], [.4, -.22]], cock: .35, eng: [-.2, .2]},
+  saucer:  {wings: [], fus: ng(16, .96, .74), cock: .1, ck: [.12, .36, .24], eng: [-.4, .4], ex: -.9, rim: 1},
+  ring:    {wings: [], ring: .88, fus: ng(10, .58, .5), cock: .1, ck: [.1, .27, .17], eng: [-.25, .25], ex: -.8},
+  spike:   {wings: [[[.15, .1], [.85, .9], [1.0, .74], [.4, .0]], [[-.1, .1], [-.8, .9], [-.98, .74], [-.4, .0]]], fus: ng(8, .55, .55, .39), cock: .1, ck: [.12, .3, .2], eng: [0], ex: -.6},
+  orb:     {wings: [[[1.15, .1], [.6, .62], [.15, .52], [.4, .1]], [[-.15, .36], [-.9, .78], [-.9, .3]]], fus: ng(10, .62, .46, .31), cock: .22, ck: [.22, .24, .13], eng: [-.2, .2], ex: -.9},
 };
-const _kinds = {};
-function shipKind(k){ k = k || 'base'; if (_kinds[k]) return _kinds[k]; const c = CLASSES[k]; return _kinds[k] = c.drone ? 'carrier' : (c.hp || 1) >= 1.5 ? 'heavy' : c.barrels.length >= 4 ? 'wide' : (c.dm >= 2.4 || c.sp >= 1.9) ? 'lancer' : 'dart'; }
-// v21: casco de nave (nariz hacia +x): alas del color del equipo, fuselaje metálico, cabina, toberas
+const KIND = {base: 'dart', duo: 'twin', sniper: 'needle', burst: 'crescent', bastion: 'fort', colmena: 'hive', arsenal: 'manta',
+  quad: 'wide', heavy: 'twin', arco: 'orb', rail: 'needle', assassin: 'delta', prisma: 'saucer', storm: 'crescent', mortar: 'heavy', graviton: 'ring',
+  fortress: 'fort', siege: 'heavy', nube: 'hive', centinela: 'carrier', salvo: 'manta', perseguidor: 'delta',
+  octo: 'spike', cross: 'wide', trio: 'twin', lancers: 'lancer', tesla: 'orb', twinrail: 'twin', ghost: 'delta', hunter: 'lancer', tempest: 'crescent', hail: 'manta',
+  titan: 'heavy', cluster: 'fort', citadel: 'fort', bulwark: 'heavy', breaker: 'heavy', rampart: 'fort', plaga: 'hive', rapaces: 'delta', halo: 'ring', aegis: 'saucer',
+  aguacero: 'manta', cascada: 'crescent', leviatan: 'carrier', aguja: 'needle', facetas: 'saucer', espejo: 'orb', horizonte: 'ring', remolino: 'ring', fulgor: 'orb', nexo: 'orb'};
+function shipKind(k){ k = k || 'base'; if (KIND[k]) return KIND[k]; const c = CLASSES[k]; return c.drone ? 'carrier' : (c.hp || 1) >= 1.5 ? 'heavy' : c.barrels.length >= 4 ? 'wide' : (c.dm >= 2.4 || c.sp >= 1.9) ? 'lancer' : 'dart'; }
+// v21/v22: casco de nave (nariz hacia +x): alas del color del equipo, fuselaje metálico, cabina, toberas
 function paintShip(g, r, color, kind, tier){
-  const S = SHIP[kind], lw = Math.max(1.5, r*.1), T = (pts, fl) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0]*r, p[1]*r*(fl ? -1 : 1))); g.closePath(); };
+  const S = SHIP[kind], lw = Math.max(1.5, r*.1), T = (pts, fl, k = 1) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0]*r*k, p[1]*r*k*(fl ? -1 : 1))); g.closePath(); };
   g.lineJoin = 'round'; g.lineCap = 'round';
+  if (S.ring){ g.strokeStyle = '#0b1020'; g.lineWidth = r*.3; g.beginPath(); g.arc(0, 0, r*S.ring, 0, 7); g.stroke(); g.strokeStyle = color; g.lineWidth = r*.17; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = r*.04; g.beginPath(); g.arc(0, 0, r*(S.ring + .04), 3.5, 5.3); g.stroke();
+    g.strokeStyle = '#0b1020'; g.lineWidth = r*.1; for (let i = 0; i < 4; i++){ const a = i*1.5708 + .785; g.beginPath(); g.moveTo(Math.cos(a)*r*.5, Math.sin(a)*r*.5); g.lineTo(Math.cos(a)*r*S.ring, Math.sin(a)*r*S.ring); g.stroke(); } }
   for (const fl of [false, true]){
     for (const w of S.wings){ T(w, fl); const gr = g.createLinearGradient(-r, 0, r*.4, 0); gr.addColorStop(0, shade(color, -.45)); gr.addColorStop(1, color); g.fillStyle = gr; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.38)'; g.lineWidth = lw*.7; g.beginPath(); g.moveTo(w[0][0]*r, w[0][1]*r*(fl ? -1 : 1)); g.lineTo(w[1][0]*r, w[1][1]*r*(fl ? -1 : 1)); g.stroke(); }
+    for (const p of (S.parts || [])){ T(p, fl); const pg = g.createLinearGradient(0, 0, 0, r*.8*(fl ? -1 : 1)); pg.addColorStop(0, '#d6deef'); pg.addColorStop(1, '#6d7898'); g.fillStyle = pg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke(); g.strokeStyle = color; g.lineWidth = r*.07; g.beginPath(); g.moveTo(p[0][0]*r*.7, p[0][1]*r*(fl ? -1 : 1)); g.lineTo(p[4][0]*r*.7, p[4][1]*r*(fl ? -1 : 1)); g.stroke(); }
     if (S.bays) for (const b of S.bays){ const by = b[1]*r*(fl ? -1 : 1); g.fillStyle = '#10162a'; g.beginPath(); g.arc(b[0]*r, by, b[2]*r, 0, 7); g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke(); g.fillStyle = color; g.beginPath(); g.arc(b[0]*r, by, b[2]*r*.55, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b[0]*r - b[2]*r*.15, by - b[2]*r*.15, b[2]*r*.18, 0, 7); g.fill();
       g.strokeStyle = '#0b1020'; g.lineWidth = lw*1.4; g.beginPath(); g.moveTo(b[0]*r, by*.55); g.lineTo(b[0]*r, by*.8); g.stroke(); }
   }
-  T(S.fus); const fg = g.createLinearGradient(0, -r*.3, 0, r*.3); fg.addColorStop(0, '#f2f6ff'); fg.addColorStop(.5, '#b4bdd6'); fg.addColorStop(1, '#7c87a4'); g.fillStyle = fg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke();
-  g.strokeStyle = color; g.lineWidth = r*.09; g.beginPath(); g.moveTo(S.fus[0][0]*r*.7, 0); g.lineTo(-r*.8, 0); g.stroke();
-  g.strokeStyle = 'rgba(8,10,24,.35)'; g.lineWidth = Math.max(1, r*.04); for (const x of [-.3, -.62]){ g.beginPath(); g.moveTo(x*r, -r*.22); g.lineTo(x*r, r*.22); g.stroke(); }
-  g.beginPath(); g.ellipse(S.cock*r, 0, r*.26, r*.13, 0, 0, 7); const cg = g.createLinearGradient(0, -r*.13, 0, r*.13); cg.addColorStop(0, '#e6f8ff'); cg.addColorStop(1, shade(color, -.3)); g.fillStyle = cg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.stroke();
-  g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(S.cock*r + r*.06, -r*.04, r*.1, r*.035, 0, 0, 7); g.fill();
-  for (const ey of S.eng){ g.fillStyle = '#10162a'; g.fillRect(-r*1.04, ey*r - r*.07, r*.16, r*.14); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.strokeRect(-r*1.04, ey*r - r*.07, r*.16, r*.14); g.fillStyle = '#ffb347'; g.fillRect(-r*1.04, ey*r - r*.035, r*.05, r*.07); }
+  T(S.fus); const fg = g.createLinearGradient(0, -r*.5, 0, r*.5); fg.addColorStop(0, '#f2f6ff'); fg.addColorStop(.5, '#b4bdd6'); fg.addColorStop(1, '#7c87a4'); g.fillStyle = fg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.stroke();
+  if (S.rim){ T(S.fus, false, .74); g.strokeStyle = color; g.lineWidth = r*.07; g.stroke(); }
+  else { g.strokeStyle = color; g.lineWidth = r*.09; g.beginPath(); g.moveTo(S.fus[0][0]*r*.7, 0); g.lineTo(-r*.8, 0); g.stroke(); }
+  g.strokeStyle = 'rgba(8,10,24,.3)'; g.lineWidth = Math.max(1, r*.04); for (const x of [-.45, -.7]){ g.beginPath(); g.moveTo(x*r, -r*.16); g.lineTo(x*r, r*.16); g.stroke(); }
+  const ck = S.ck || [S.cock, .26, .13];
+  g.beginPath(); g.ellipse(ck[0]*r, 0, r*ck[1], r*ck[2], 0, 0, 7); const cg = g.createLinearGradient(0, -r*ck[2], 0, r*ck[2]); cg.addColorStop(0, '#e6f8ff'); cg.addColorStop(1, shade(color, -.3)); g.fillStyle = cg; g.fill(); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(ck[0]*r + r*ck[1]*.25, -r*ck[2]*.3, r*ck[1]*.4, r*ck[2]*.28, 0, 0, 7); g.fill();
+  const ex = S.ex || -.98;
+  for (const ey of S.eng){ g.fillStyle = '#10162a'; g.fillRect((ex - .06)*r, ey*r - r*.07, r*.16, r*.14); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.strokeRect((ex - .06)*r, ey*r - r*.07, r*.16, r*.14); g.fillStyle = '#ffb347'; g.fillRect((ex - .06)*r, ey*r - r*.035, r*.05, r*.07); }
   if (tier >= 2){ g.strokeStyle = 'rgba(255,214,90,.9)'; g.lineWidth = lw*.55; T(S.fus); g.stroke(); }
   if (tier >= 3){ g.fillStyle = '#ffd65a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.beginPath(); g.moveTo(-r*.35, 0); g.lineTo(-r*.55, r*.09); g.lineTo(-r*.8, 0); g.lineTo(-r*.55, -r*.09); g.closePath(); g.fill(); g.stroke(); }
 }
@@ -1815,7 +1840,7 @@ function drawTank(t){
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(t.x + 5, t.y + 8, R*1.02, R*.92, 0, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.angle);
   { const sp = Math.hypot(t.vx || 0, t.vy || 0), L = R*(.3 + Math.min(1, sp/8)*.95)*(.86 + .14*Math.sin(performance.now()/45 + t.x)), wd = R*.085; ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const ey of SHIP[shipKind(t.cls)].eng){ const fy = ey*R; ctx.fillStyle = 'rgba(255,140,40,.8)'; ctx.beginPath(); ctx.moveTo(-R*.98, fy - wd); ctx.lineTo(-R*.98 - L, fy); ctx.lineTo(-R*.98, fy + wd); ctx.fill(); ctx.fillStyle = 'rgba(180,225,255,.95)'; ctx.beginPath(); ctx.moveTo(-R*.98, fy - wd*.5); ctx.lineTo(-R*.98 - L*.55, fy); ctx.lineTo(-R*.98, fy + wd*.5); ctx.fill(); }
+    const SK = SHIP[shipKind(t.cls)], fx = (SK.ex || -.98)*R; for (const ey of SK.eng){ const fy = ey*R; ctx.fillStyle = 'rgba(255,140,40,.8)'; ctx.beginPath(); ctx.moveTo(fx, fy - wd); ctx.lineTo(fx - L, fy); ctx.lineTo(fx, fy + wd); ctx.fill(); ctx.fillStyle = 'rgba(180,225,255,.95)'; ctx.beginPath(); ctx.moveTo(fx, fy - wd*.5); ctx.lineTo(fx - L*.55, fy); ctx.lineTo(fx, fy + wd*.5); ctx.fill(); }
     ctx.restore(); }
   for (const br of cls.barrels){
     ctx.save(); ctx.rotate(br.a); const bl = R + br.len - t.recoil*(br.d ? .6 : 1), y0 = br.o - br.w/2;
@@ -1981,7 +2006,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v21', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v22', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function drawToast(){
   const now = performance.now();
