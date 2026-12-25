@@ -1,4 +1,5 @@
-// Neon Siege - v30: modo Oleadas (olas crecientes, descanso entre olas, jefe cada 5).
+// Neon Siege - v31: modo Laboratorio (sandbox: elige cualquier nave, muñecos de práctica, habilidad sin límite).
+// v30: modo Oleadas (olas crecientes, descanso entre olas, jefe cada 5).
 // v29: IA con navegación (A* alrededor de paredes y rocas) y cascos únicos por clase.
 // v28: desafíos diarios con racha, 45 logros con recompensa en créditos.
 // v27: hangar (pinturas, estelas, explosiones e insignias que se compran con créditos).
@@ -59,10 +60,11 @@ const MODES = {
   reloj:    {name: 'Contrarreloj', col: '#ffd84a', desc: '5 minutos para conseguir la máxima puntuación.', dur: 60*60*5},
   jefes:    {name: 'Cacería de jefes', col: '#ff5f6d', desc: 'Derrota a los 5 jefes, uno tras otro.'},
   ultimo:   {name: 'Último en pie', col: '#b58bff', desc: 'La zona se cierra. Elimina a todos los rivales.'},
+  lab:      {name: 'Laboratorio', col: '#ff9d4a', desc: 'Prueba cualquier nave y su poder en un campo de pruebas.'},
   oleadas:  {name: 'Oleadas', col: '#4ff0a8', desc: 'Resiste olas cada vez más duras. Jefe cada 5 olas.'},
 };
 MODES.tutorial = {name: 'Tutorial', col: '#7dff9a', desc: ''};
-const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo', 'oleadas'];
+const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo', 'oleadas', 'lab'];
 // ---- v19: estadísticas y logros ----
 const loadJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(e){ return {}; } };
 const saveJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
@@ -102,9 +104,9 @@ const ACH = [
   C('tamanos', 'Cartógrafo', 'Juega en los 4 tamaños de mapa.', () => Object.keys(lstats.sizes || {}).length, 4, 60);
   ACH.push({id: 'completo', name: 'Todoterreno', desc: 'Gana los 3 modos con final.', rew: 150}, {id: 'dificil', name: 'Sin piedad', desc: 'Gana un modo con final en dificultad Difícil.', rew: 120}, {id: 'maestrowin', name: 'Mente maestra', desc: 'Gana un modo con final contra IA Maestro.', rew: 150});
 }
-function bump(k, n = 1){ lstats[k] = (lstats[k] || 0) + n; }
+function bump(k, n = 1){ if (run.mode === 'lab') return; lstats[k] = (lstats[k] || 0) + n; }
 function unlock(id){
-  if (achDone[id] || (run.mode === 'tutorial' && id !== 'tutorial')) return;
+  if (achDone[id] || run.mode === 'lab' || (run.mode === 'tutorial' && id !== 'tutorial')) return;
   achDone[id] = Date.now(); saveJ('ns_ach', achDone); achQueue.push(id); { const A = ACH.find(a => a.id === id); addCredits((A && A.rew) || 40); } try { sfx('level', .7); } catch(e){}
 }
 function achCheck(){
@@ -154,7 +156,7 @@ function pilotLevel(){ let xp = prof.xp, n = 1; while (xp >= pilotNeed(n)){ xp -
 function addCredits(n){ prof.cr += n; saveProf(); }
 // paga la partida una sola vez (al morir, terminar o salir)
 function settle(){
-  if (run.paid || run.mode === 'tutorial' || !(player.score > 0)) return;
+  if (run.paid || run.mode === 'tutorial' || run.mode === 'lab' || !(player.score > 0)) return;
   run.paid = true;
   const st = run.stars || 0, cr = Math.max(3, Math.floor(player.score/60) + player.kills*3 + (run.bossKills || 0)*40 + st*50 + (run.win ? 80 : 0));
   const xp = Math.round(cr*1.4 + player.level*6), before = pilotLevel().n;
@@ -184,7 +186,7 @@ function dailyEnsure(){
   saveProf(); return prof.daily;
 }
 function dstat(stat, n = 1, isMax){
-  if (run.mode === 'tutorial') return; const d = dailyEnsure();
+  if (run.mode === 'tutorial' || run.mode === 'lab') return; const d = dailyEnsure();
   d.prog[stat] = isMax ? Math.max(d.prog[stat] || 0, n) : (d.prog[stat] || 0) + n;
   let ch = false;
   for (const q of d.list){ if (q.done || q.stat !== stat || d.prog[stat] < q.tgt) continue; q.done = true; ch = true; addCredits(q.rew); bump('dailyDone'); toastQ.push({title: 'DESAFÍO DIARIO COMPLETADO', name: q.txt, desc: '+' + q.rew + ' créditos'}); try { sfx('level', .7); } catch(e){} }
@@ -214,7 +216,7 @@ let menuPage = 'main';
 const shapeTarget = () => Math.round(90 * (WORLD/3000) ** 2);
 const botTarget = () => {
   const n = Math.round(DIFFS[diffId].bots * SIZES[sizeId].bots);
-  return run.mode === 'tutorial' ? 0 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'oleadas' ? 0 : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
+  return run.mode === 'tutorial' || run.mode === 'lab' ? 0 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'oleadas' ? 0 : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
 };
 function setSize(id){ sizeId = id; WORLD = SIZES[id].w; try { localStorage.setItem('ns_size', id); } catch(e){} rebuildWorld(); }
 let diffId = (() => { try { const d = localStorage.getItem('ns_diff'); return DIFFS[d] ? d : 'normal'; } catch(e){ return 'normal'; } })();
@@ -362,14 +364,99 @@ function startGame(mode = modeId){
   if (state === 'play' || state === 'paused') settle();
   killFeed.length = 0; respawn(); for (const a of [bullets, bosses, drones, pickups, arcs, meteors, scorches, enemies, enemyRespawns, texts, rings, flashes, particles, debris]) a.length = 0;
   run = {mode, t: 0, tutStep: 0, moved: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null, wave: 0, wcd: 60*5, wmax: 0};
-  lstats.maps = lstats.maps || {}; lstats.sizes = lstats.sizes || {}; if (mode !== 'tutorial'){ lstats.maps[mapId] = 1; lstats.sizes[sizeId] = 1; achCheck(); }
+  lstats.maps = lstats.maps || {}; lstats.sizes = lstats.sizes || {}; if (mode !== 'tutorial' && mode !== 'lab'){ lstats.maps[mapId] = 1; lstats.sizes[sizeId] = 1; achCheck(); }
   if (mode === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
   if (mode === 'jefes') boostPlayer(7);
   if (mode === 'oleadas') boostPlayer(5);
+  if (mode === 'lab') WORLD = SIZES[SIZE_IDS[0]].w;
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
   relocateAll(); while (enemies.length < botTarget()) spawnEnemy();
-  state = 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
+  if (mode === 'lab') labInit();
+  state = mode === 'lab' ? 'labpick' : 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
 }
+// ---- v31: Laboratorio ----
+let labFast = true, labScroll = 0, labTouch = null, labBossI = 0;
+let _lsl = null; const labList = () => _lsl || (_lsl = (() => { const out = []; (function w(c){ if (CLASSES[c] && CLASSES[c].barrels) out.push(c); for (const n of (NEXT[c] || [])) w(n); })('base'); return out; })());
+function labInit(){
+  run.paid = true; labFast = true; labScroll = 0; labBossI = 0;
+  boostPlayer(45); for (let i = 0; i < 400 && player.points > 0; i++) doUpgrade(i % 6);
+  player.hp = player.maxHp = derived(player).maxHp; player.shield = 0; player.cls = 'base';
+  labDummies(3);
+}
+function spawnDummy(x, y){
+  const z = {sp:0}; enemies.push({x, y, vx:0, vy:0, r:30, angle:Math.PI, hp:6000, maxHp:6000, cd:0, score:0, recoil:0, level:1, xp:0, points:0, up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0},
+    color:'#9aa5c4', name:'Muñeco', cls:'base', slow:0, frenzy:0, aim:{x:0,y:0,active:false}, team:'dummy' + Math.random(), target:null, wander:0, think:0, dummy:true});
+}
+function labDummies(n){
+  for (let i = 0; i < n; i++){ const a = -.7 + i/Math.max(1, n - 1)*1.4 + rand(-.1, .1), d = rand(300, 460); let x = player.x + Math.cos(a)*d, y = player.y + Math.sin(a)*d;
+    if (blockedAt(x, y, 40)){ const p = freeSpot(40); x = p.x; y = p.y; } spawnDummy(x, y); }
+}
+function setLabShip(k){
+  player.cls = k; player.hp = player.maxHp = derived(player).maxHp; player.abilCd = 0; player.frenzy = 0; player.rapid = 0; player.shield = 40;
+  for (let i = drones.length-1; i >= 0; i--) if (drones[i].owner === player) drones.splice(i, 1);
+  bullets.length = 0; ring(player.x, player.y, branchCol(k) || '#fff', 160, 7); sfx('evolve'); state = 'play';
+}
+function labStep(){
+  player.hp = player.maxHp; player.score = 0; if (labFast && player.abilCd > 90) player.abilCd = 90;
+  if (enemies.filter(e => e.dummy).length < 1 && !run.labNoRespawn) labDummies(2);
+}
+function labClear(){ enemies.length = 0; bosses.length = 0; bullets.length = 0; for (let i = drones.length-1; i >= 0; i--) if (drones[i].owner !== player) drones.splice(i, 1); for (let i = shapes.length-1; i >= 0; i--) if (shapes[i].crasher) shapes.splice(i, 1); run.labNoRespawn = false; }
+function labRival(){ spawnEnemy(); const e = enemies[enemies.length-1], a = rand(0, PI2); e.x = Math.max(80, Math.min(WORLD-80, player.x + Math.cos(a)*520)); e.y = Math.max(80, Math.min(WORLD-80, player.y + Math.sin(a)*520)); if (blockedAt(e.x, e.y, 40)){ const p = freeSpot(40); e.x = p.x; e.y = p.y; } e.cls = labList()[(Math.random()*labList().length)|0]; e.hp = e.maxHp = 600; }
+function labBoss(){ if (bosses.length) return; spawnBoss(JEFES_ORDER[labBossI++ % JEFES_ORDER.length]); }
+function labShapes(){ for (let i = 0; i < 14; i++) spawnShape(); }
+const ABIL_INFO = {dash: 'Impulso hacia delante con escudo breve', focus: 'Cadencia de disparo muy alta unos segundos', pulse: 'Onda que daña y repele a los cercanos y borra balas', bulwark: 'Escudo grueso temporal', frenzy: 'Frenesí: tus drones/proyectiles aceleran', barrage: 'Lanza 8 misiles teledirigidos en círculo'};
+function drawLabPanel(){
+  if (state !== 'play') return;
+  const ab = abilityOf(player.cls), small = H < 560, pw = small ? 168 : 196, px = W - pw - 8, bh = small ? 26 : 32, gap = 5;
+  const items = [
+    ['CAMBIAR NAVE (L)', () => { state = 'labpick'; }, '#ff9d4a'],
+    [ab ? (player.abilCd > 0 ? ab.name + ' ' + Math.ceil(player.abilCd/60) + 's' : '⚡ ' + ab.name.toUpperCase() + ' (E)') : 'SIN HABILIDAD', () => useAbility(), ab ? ab.col : '#35435f'],
+    ['+ MUÑECOS', () => labDummies(3), '#8d9ab4'], ['+ RIVAL IA', labRival, '#ff5f6d'], ['+ FORMAS', labShapes, '#4fd8ff'], ['JEFE', labBoss, '#b58bff'],
+    ['LIMPIAR', labClear, '#35435f'], ['RECARGA RÁPIDA: ' + (labFast ? 'SÍ' : 'NO'), () => { labFast = !labFast; }, labFast ? '#7dff9a' : '#35435f'], ['SALIR', goMenu, '#35435f'],
+  ];
+  const hh = 62 + items.length*(bh + gap), top = Math.max(86, Math.min(H - hh - 150, H*.3));
+  panel(px, top, pw, hh, 12, 'rgba(255,157,74,.5)');
+  label(CLASSES[player.cls].name.toUpperCase(), px + pw/2, top + 20, 'bold 14px system-ui', '#fff', 'center', 0);
+  label('Nivel ' + ['base', 'I', 'II', 'III'][DEPTH[player.cls] || 0] + (ab ? ' · ' + ab.name : ''), px + pw/2, top + 38, '11px system-ui', '#b4bfd6', 'center', 0);
+  let y = top + 52;
+  for (const [t, fn, col] of items){ btn(px + 8, y, pw - 16, bh, t, fn, {col, font: small ? 10 : 11, r: 8}); y += bh + gap; }
+}
+let labHover = null;
+function drawLabPick(){
+  uiButtons = []; ctx.fillStyle = '#060a1a'; ctx.fillRect(0, 0, W, H);
+  const cx = W/2, small = H < 520, cw = small ? 104 : 124, chh = small ? 92 : 112, gap = 10, cols = Math.max(2, Math.floor((W - 24 + gap)/(cw + gap))), x0 = cx - (cols*cw + (cols - 1)*gap)/2, topBar = small ? 50 : 70;
+  const groups = [['NAVE BASE', 0], ['EVOLUCIÓN I', 1], ['EVOLUCIÓN II', 2], ['EVOLUCIÓN III', 3]];
+  let y = topBar + 10 - labScroll, total = 0;
+  const maxS = () => Math.max(0, total - (H - topBar - 8));
+  const cards = [];
+  for (const [gn, dp] of groups){ const list = labList().filter(k => (DEPTH[k] || 0) === dp); if (!list.length) continue; cards.push({hdr: gn, n: list.length}); list.forEach(k => cards.push({k})); }
+  let col = 0; const draws = [];
+  for (const c of cards){
+    if (c.hdr){ if (col) { y += chh + gap; col = 0; } draws.push({hdr: c.hdr, y}); y += 22; continue; }
+    draws.push({k: c.k, x: x0 + col*(cw + gap), y}); if (++col >= cols){ col = 0; y += chh + gap; }
+  }
+  if (col) y += chh + gap; total = y + labScroll - topBar - 10; labScroll = Math.max(0, Math.min(labScroll, maxS()));
+  for (const d of draws){
+    if (d.y > H || d.y < topBar - chh - 30) continue;
+    if (d.hdr){ label(d.hdr, x0, d.y + 14, 'bold 11px system-ui', UI.dimmer, 'left', 0); continue; }
+    const k = d.k, on = k === player.cls, h0 = hov(d.x, d.y, cw, chh), bc = branchCol(k) || '#9fb0d0';
+    panel(d.x, d.y, cw, chh, 12, on ? '#ffd84a' : h0 ? bc : undefined);
+    if (h0){ rr(d.x, d.y, cw, chh, 12); ctx.globalAlpha = .12; ctx.fillStyle = bc; ctx.fill(); ctx.globalAlpha = 1; }
+    drawTankIcon(d.x + cw/2, d.y + (small ? 34 : 42), small ? 26 : 32, k, bc);
+    label(CLASSES[k].name, d.x + cw/2, d.y + chh - (small ? 22 : 28), 'bold ' + (small ? 11 : 12) + 'px system-ui', on ? '#ffd84a' : '#fff', 'center', 0);
+    const ab = abilityOf(k); label(ab ? '⚡ ' + ab.name : 'sin habilidad', d.x + cw/2, d.y + chh - (small ? 8 : 10), '10px system-ui', ab ? ab.col : UI.dimmer, 'center', 0);
+    if (d.y > topBar - 10) uiButtons.push({x: d.x, y: Math.max(d.y, topBar), w: cw, h: chh, fn: () => { if (!labTouch || labTouch.moved < 10) setLabShip(k); }, lab: 1});
+  }
+  ctx.fillStyle = 'rgba(4,6,18,.97)'; ctx.fillRect(0, 0, W, topBar);
+  const narrow = W < 560; label(narrow ? 'ELIGE TU NAVE' : 'LABORATORIO · ELIGE UNA NAVE', narrow ? 14 : cx, small ? 30 : 38, 'bold ' + (small || narrow ? 18 : 24) + 'px system-ui', '#ff9d4a', narrow ? 'left' : 'center', 0);
+  if (!small && !narrow) label('Tendrás todas las mejoras al máximo, muñecos de práctica y habilidad con recarga rápida', cx, 58, '12px system-ui', UI.dim, 'center', 0);
+  btn(W - 100, 10, 90, 32, 'VOLVER', () => { state = 'play'; }, {col: '#35435f', font: 12, r: 10});
+  uiButtons = uiButtons.filter(b => !(b.lab && b.y + b.h < topBar)); labHover = null;
+}
+addEventListener('wheel', e => { if (state === 'labpick') labScroll += e.deltaY*.7; }, {passive: true});
+cv.addEventListener('touchstart', e => { if (state === 'labpick'){ const t = e.changedTouches[0]; labTouch = {y: t.clientY, moved: 0}; } }, {passive: true});
+cv.addEventListener('touchmove', e => { if (state === 'labpick' && labTouch){ const y = e.changedTouches[0].clientY; labScroll -= y - labTouch.y; labTouch.moved += Math.abs(y - labTouch.y); labTouch.y = y; } }, {passive: true});
+cv.addEventListener('touchend', e => { if (state === 'labpick' && labTouch && labTouch.moved < 10){ const t = e.changedTouches[0], b = hitButton(t.clientX, t.clientY); if (b && b.lab) b.fn(); } if (state === 'labpick' && labTouch && !e.touches.length) labTouch = null; }, {passive: true});
 function startTutorial(){ startGame('tutorial'); }
 function rebuildWorld(){ buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape(); }
 function relocateAll(){
@@ -385,7 +472,7 @@ function doUpgrade(i){
   if (player.up[k] < 7){ player.up[k]++; player.points--; sfx('upgrade'); run.upg = (run.upg || 0) + 1; }
 }
 function pendingClasses(){
-  if (player.dead) return null;
+  if (player.dead || run.mode === 'lab') return null;
   return nextOptions(player.cls, player.level);
 }
 function pickClass(i){
@@ -423,6 +510,8 @@ addEventListener('keydown', e => {
     return;
   }
   if (state === 'end'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') startGame(run.mode === 'tutorial' ? modeId : run.mode); else if (e.key === 'Escape' || k === 'q') goMenu(); return; }
+  if (state === 'labpick'){ if (e.key === 'Escape' || e.key === 'Enter' || e.key.toLowerCase() === 'l') state = 'play'; return; }
+  if (e.key.toLowerCase() === 'l' && run.mode === 'lab' && state === 'play'){ state = 'labpick'; return; }
   if (e.key.toLowerCase() === 't'){ toggleTree(); return; }
   if (state === 'tree'){ if (e.key === 'Escape' || e.key === 'Enter') toggleTree(); return; }
   if (e.key === 'Escape' || e.key.toLowerCase() === 'p'){ togglePause(); return; }
@@ -461,7 +550,7 @@ cv.addEventListener('touchstart', e => {
   if (state === 'tree'){ const t0 = e.changedTouches[0]; const b0 = hitButton(t0.clientX, t0.clientY); if (b0) b0.fn(); else treeTouchY = t0.clientY; return; }
   for (const t of e.changedTouches){
     const b = hitButton(t.clientX, t.clientY);
-    if (b){ b.fn(); continue; }
+    if (b){ if (b.lab) continue; b.fn(); continue; }
     if (player.dead || state !== 'play') continue;
     const st = t.clientX < W/2 ? moveStick : aimStick;
     if (st.id === null){ st.id = t.identifier; st.ox = st.x = t.clientX; st.oy = st.y = t.clientY; }
@@ -891,6 +980,7 @@ function aiAbility(e, A){
   if (go) useAbility(e);
 }
 function aiStep(e){
+  if (e.dummy){ e.vx *= .9; e.vy *= .9; e.x += e.vx; e.y += e.vy; e.recoil *= .85; resolveObstacles(e); e.hp = Math.min(e.maxHp, e.hp + e.maxHp*.0015); return; }
   const A = AIS[e.ai || aiId], d = derived(e);
   e.maxHp = d.maxHp; e.hp = Math.min(e.maxHp, e.hp + d.regen);
   e.cd--; e.recoil *= 0.85;
@@ -987,13 +1077,14 @@ function aiStep(e){
 const enemyRespawns = [];
 function killTank(t, killer){
   if (t.boss){ killBoss(t, killer); return; }
-  if (run.mode !== 'tutorial') feed(killer && killer !== t ? (killer.name || '?') + ' eliminó a ' + t.name : t.name + ' cayó', killer === player || t === player);
+  if (t.dummy){ boom(t.x, t.y, '#9aa5c4', 22); ring(t.x, t.y, '#9aa5c4', 90, 5); sfx('boom', .5); enemies.splice(enemies.indexOf(t), 1); return; }
+  if (run.mode !== 'tutorial' && run.mode !== 'lab') feed(killer && killer !== t ? (killer.name || '?') + ' eliminó a ' + t.name : t.name + ' cayó', killer === player || t === player);
   boom(t.x, t.y, t.color, 30); wreck(t.x, t.y, t.color, 12, t.r*.5); if (killer === player || t === player) fxBurst(t.x, t.y, t.color); ring(t.x, t.y, t.color, 130, 6); sfx('boom', t === player ? 1 : .7); addShake(t === player ? 20 : 8);
   if (killer) gainXp(killer, 30 + t.level * 20);
   if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y);
-  enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo' && run.mode !== 'oleadas') enemyRespawns.push(90);
+  enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab') enemyRespawns.push(90);
 }
 function nearestTarget(b, range, prefTanks){
   let best = null, bd = range;
@@ -1245,6 +1336,7 @@ function modeStep(){
   run.t++;
   const m = run.mode; if (m === 'infinito') return;
   if (m === 'tutorial'){ tutStep(); return; }
+  if (m === 'lab'){ labStep(); return; }
   if (player.dead){ if (!run.endAt) run.endAt = 90; else if (--run.endAt <= 0) finishRun(false); return; }
   if (m === 'oleadas'){ waveStep(); return; }
   if (m === 'reloj'){ if (run.t >= MODES.reloj.dur) finishRun(true); }
@@ -1325,7 +1417,7 @@ function endEvent(){
   activeEvent = null; eventTimer = 60 * rand(70, 105);
 }
 function updateEvents(){
-  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas') return;
+  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas' || run.mode === 'lab') return;
   if (!activeEvent){
     if (--eventTimer <= 0){
       const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && bosses.length));
@@ -1365,7 +1457,7 @@ function update(){
   _targetCache.clear();
   stepFx();
   if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
-  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
+  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
   updateEvents();
   trailStep();
   for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < botTarget()) spawnEnemy(); } }
@@ -1793,14 +1885,16 @@ function draw(){
   } else if (run.mode !== 'infinito'){
     const M = MODES[run.mode], pw2 = 214, px2 = narrowHud ? 8 : W/2 - pw2/2, py2 = narrowHud ? (T ? 60 : 84) : 12;
     panel(px2, py2, pw2, 28, 10, M.col + '99'); ctx.fillStyle = M.col; ctx.beginPath(); ctx.arc(px2 + 14, py2 + 14, 4, 0, 7); ctx.fill();
-    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO', oleadas: 'OLEADAS'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
+    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO', oleadas: 'OLEADAS', lab: 'LAB'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
     let v = '', vc = '#fff';
     if (run.mode === 'reloj'){ const left = Math.max(0, M.dur - run.t); v = fmtTime(left + 59); vc = left < 60*30 ? (Math.floor(run.t/15)%2 ? '#ff5f6d' : '#fff') : '#ffd84a'; }
+    else if (run.mode === 'lab'){ v = CLASSES[player.cls].name; vc = '#ff9d4a'; }
     else if (run.mode === 'oleadas'){ v = run.wstate === 'rest' ? 'DESCANSO ' + Math.ceil(run.wcd/60) + 's' : run.wave ? 'OLA ' + run.wave + ' · ' + waveLeft() : 'PREPARADO'; vc = run.wstate === 'rest' ? '#4ff0a8' : '#ffd84a'; }
     else if (run.mode === 'jefes'){ v = bosses.length ? 'JEFE ' + Math.min(run.bossesDone + 1, 5) + '/5' : run.bossesDone >= 5 ? '¡TODOS!' : 'JEFE ' + (run.bossesDone + 1) + ' EN ' + Math.ceil(run.bossCd/60) + 's'; vc = '#ff8f9a'; }
     else { const Z = run.zone, wait = Math.ceil((60*25 - run.t)/60); v = 'VIVOS ' + (enemies.length + (player.dead ? 0 : 1)) + (wait > 0 ? '' : ' · ZONA'); vc = wait > 0 ? '#d9c4ff' : '#ff8fe0'; if (wait > 0) label('zona en ' + wait + 's', px2 + pw2 - 10, py2 + 18, '10px system-ui', '#b4bfd6', 'right', 0); }
     label(v, px2 + pw2 - 10, py2 + 20, 'bold 14px system-ui', vc, 'right', 0);
   }
+  if (run.mode === 'lab') drawLabPanel();
   // ---- evento activo ----
   if (activeEvent){
     const ev = activeEvent, by = (bosses[0] ? 46 : 14) + topOff, bw = Math.min(300, W - 380 > 200 ? 300 : 220), left = W/2 - bw/2, k = 1 - ev.t/ev.dur;
@@ -2302,10 +2396,11 @@ function keycaps(items, cx, y, maxW){
 function goMenu(){
   if (run.mode !== 'infinito' || !player.dead) settle();
   if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; try { localStorage.setItem('ns_best', bestScore); } catch(e){} }
-  menuPage = 'main'; run = {mode: 'infinito', t: 0, over: false}; respawn(); bullets.length = 0; bosses.length = 0; drones.length = 0; activeEvent = null; bossTimer = 60*40; bossWarn = 0; state = 'menu';
+  const wasLab = run.mode === 'lab'; menuPage = 'main'; run = {mode: 'infinito', t: 0, over: false}; if (wasLab){ WORLD = SIZES[sizeId].w; rebuildWorld(); } respawn(); bullets.length = 0; bosses.length = 0; drones.length = 0; activeEvent = null; bossTimer = 60*40; bossWarn = 0; state = 'menu';
 }
 function drawOverlay(){
   if (state === 'play') return;
+  if (state === 'labpick'){ drawLabPick(); return; }
   if (state === 'tree'){ ctx.fillStyle = 'rgba(6,9,22,.985)'; ctx.fillRect(0, 0, W, H); drawTree(); return; }
   const cx = W/2, small = H < 460, ty = small ? 62 : H*.2;
   if (state === 'end' && run.result){
@@ -2354,7 +2449,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v30', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v31', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2408,12 +2503,13 @@ function modeIcon(id, x, y, r, col){
   ctx.save(); ctx.translate(x, y); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round'; 
   if (id === 'infinito'){ ctx.beginPath(); for (let i = 0; i <= 48; i++){ const a = i/48*6.2832; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a)*r*1.35, Math.sin(a)*Math.cos(a)*r*1.25); } ctx.stroke(); }
   else if (id === 'reloj'){ ctx.beginPath(); ctx.arc(0, 1, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 1); ctx.lineTo(0, -r*.6); ctx.moveTo(0, 1); ctx.lineTo(r*.5, r*.25); ctx.moveTo(-r*.3, -r - 4); ctx.lineTo(r*.3, -r - 4); ctx.stroke(); }
+  else if (id === 'lab'){ ctx.beginPath(); ctx.moveTo(-r*.35, -r); ctx.lineTo(-r*.35, -r*.2); ctx.lineTo(-r, r*.8); ctx.lineTo(r, r*.8); ctx.lineTo(r*.35, -r*.2); ctx.lineTo(r*.35, -r); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r*.5, -r); ctx.lineTo(r*.5, -r); ctx.moveTo(-r*.6, r*.35); ctx.lineTo(r*.6, r*.35); ctx.stroke(); }
   else if (id === 'oleadas'){ for (let k = 0; k < 3; k++){ ctx.beginPath(); for (let i = 0; i <= 16; i++){ const x = -r*1.2 + i/16*r*2.4; ctx[i ? 'lineTo' : 'moveTo'](x, (k - 1)*r*.65 + Math.sin(i/16*12.5 + k)*r*.22); } ctx.stroke(); } }
   else if (id === 'jefes'){ ctx.beginPath(); ctx.moveTo(-r, r*.7); ctx.lineTo(-r, -r*.6); ctx.lineTo(-r*.5, -r*.05); ctx.lineTo(0, -r*.9); ctx.lineTo(r*.5, -r*.05); ctx.lineTo(r, -r*.6); ctx.lineTo(r, r*.7); ctx.closePath(); ctx.globalAlpha = .22; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); }
   else { ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r*.5, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 7); ctx.fill(); ctx.beginPath(); for (let k = 0; k < 4; k++){ const a = k*Math.PI/2; ctx.moveTo(Math.cos(a)*r*.8, Math.sin(a)*r*.8); ctx.lineTo(Math.cos(a)*(r + 6), Math.sin(a)*(r + 6)); } ctx.stroke(); }
   ctx.restore();
 }
-function recText(id){ if (id === 'infinito') return bestScore ? 'Récord ' + bestScore : 'Sin récord'; const v = records[id]; if (id === 'oleadas') return v ? 'Mejor: ola ' + v : 'Sin récord'; return v ? (id === 'reloj' ? 'Récord ' + v : 'Mejor ' + fmtTime(v)) : 'Sin récord'; }
+function recText(id){ if (id === 'infinito') return bestScore ? 'Récord ' + bestScore : 'Sin récord'; const v = records[id]; if (id === 'lab') return 'Sin límites'; if (id === 'oleadas') return v ? 'Mejor: ola ' + v : 'Sin récord'; return v ? (id === 'reloj' ? 'Récord ' + v : 'Mejor ' + fmtTime(v)) : 'Sin récord'; }
 function modeCard(id, x, y, w, h, compact){
   const M = MODES[id], on = id === modeId, h0 = hov(x, y, w, h);
   panel(x, y, w, h, 14, on ? M.col : h0 ? '#4a5a82' : undefined);
