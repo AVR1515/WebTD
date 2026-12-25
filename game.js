@@ -1,4 +1,5 @@
-// Neon Siege - v34: modo Equipos (Azul vs Rojo, aliados IA, reaparición, primero en llegar a N bajas).
+// Neon Siege - v35: dificultad adaptativa (rivales se ajustan a tu rendimiento) y pasada de equilibrio.
+// v34: modo Equipos (Azul vs Rojo, aliados IA, reaparición, primero en llegar a N bajas).
 // v33: escudo de energía regenerable y daño por partes (motor/armas dañados, humo y chispas).
 // v32: eventos nuevos (minas en cadena, agujero negro, mercader estelar) y botín de jefes.
 // v31: modo Laboratorio (sandbox: elige cualquier nave, muñecos de práctica, habilidad sin límite).
@@ -58,6 +59,17 @@ const SIZES = {
 const SIZE_IDS = Object.keys(SIZES);
 let sizeId = (() => { try { const z = localStorage.getItem('ns_size'); return SIZES[z] ? z : 'medio'; } catch(e){ return 'medio'; } })();
 WORLD = SIZES[sizeId].w;
+let adaptOn = (() => { try { return localStorage.getItem('ns_adapt_on') !== '0'; } catch(e){ return true; } })();
+let adapt = (() => { try { return Math.max(-3, Math.min(4, parseInt(localStorage.getItem('ns_adapt')) || 0)); } catch(e){ return 0; } })();
+const adaptK = () => adaptOn ? adapt : 0;
+function setAdaptOn(v){ adaptOn = v; try { localStorage.setItem('ns_adapt_on', v ? '1' : '0'); } catch(e){} }
+function adaptRun(){
+  if (!adaptOn || run.mode === 'tutorial' || run.mode === 'lab') return;
+  const secs = player.time/60, died = player.dead, before = adapt;
+  if (died && secs < 120 && player.kills < 6) adapt = Math.max(-3, adapt - 1);
+  else if ((!died || run.win || secs > 360) && player.kills >= 8) adapt = Math.min(4, adapt + 1);
+  if (adapt !== before){ try { localStorage.setItem('ns_adapt', adapt); } catch(e){} toastQ.push({title: 'DIFICULTAD ADAPTATIVA', name: adapt > before ? 'Los rivales serán más fuertes' : 'Los rivales serán más suaves', desc: 'Nivel de ajuste: ' + (adapt > 0 ? '+' : '') + adapt}); }
+}
 const MODES = {
   infinito: {name: 'Infinito', col: '#19c6ff', desc: 'Sin final. Sobrevive, sube de nivel y bate tu récord.'},
   reloj:    {name: 'Contrarreloj', col: '#ffd84a', desc: '5 minutos para conseguir la máxima puntuación.', dur: 60*60*5},
@@ -161,6 +173,7 @@ function pilotLevel(){ let xp = prof.xp, n = 1; while (xp >= pilotNeed(n)){ xp -
 function addCredits(n){ prof.cr += n; saveProf(); }
 // paga la partida una sola vez (al morir, terminar o salir)
 function settle(){
+  if (!run.adapted && (player.time > 60*20 || player.dead)){ run.adapted = true; adaptRun(); }
   if (run.paid || run.mode === 'tutorial' || run.mode === 'lab' || !(player.score > 0)) return;
   run.paid = true;
   const st = run.stars || 0, cr = Math.max(3, Math.floor(player.score/60) + player.kills*3 + (run.bossKills || 0)*40 + st*50 + (run.win ? 80 : 0));
@@ -679,6 +692,11 @@ const CLASSES = {
   sniper: {name:'Francotirador', key:'W', rl:2.1, dm:2.4, sp:1.7, barrels:[{o:0,len:52,w:18,a:0,d:0}]},
   burst:  {name:'Ráfaga', key:'E', rl:1.9, dm:.55, sp:.9, barrels:[{o:0,len:30,w:26,a:-.3,d:0,sp:1},{o:0,len:34,w:26,a:0,d:0},{o:0,len:30,w:26,a:.3,d:0,sp:1}]},
 };
+// v35: pasada de equilibrio (multiplicador por clase final, medido en duelos 1v1 entre las 30 clases finales)
+const BAL = {"octo":1.027,"cross":1.088,"trio":1.008,"lancers":1.457,"tesla":1.253,"twinrail":1.471,"ghost":1.464,"hunter":1.424,"tempest":1.147,"hail":1.154,"titan":0.586,"cluster":1.263,"citadel":0.661,"bulwark":0.797,"breaker":0.928,"rampart":0.937,"plaga":0.864,"rapaces":0.973,"halo":1.074,"aegis":0.834,"aguacero":0.878,"cascada":1.035,"leviatan":0.904,"aguja":0.925,"facetas":1.11,"espejo":1.122,"horizonte":1.384,"remolino":0.941,"fulgor":1.32,"nexo":1.227};
+for (const k in BAL){ const c = CLASSES[k], f = BAL[k]; if (!c) continue; c.dm *= f; if (c.drone && c.drone.kind !== 'guard'){ c.drone.dmg *= f; c.drone.hp *= f; c.drone.max = Math.max(2, c.drone.max*Math.pow(f, .6)); } }
+const BALHP = {titan:.82, citadel:.78, bulwark:.92, aegis:.92, ghost:1.2, hunter:1.3, twinrail:1.4, lancers:1.4};
+for (const k in BALHP) if (CLASSES[k]) CLASSES[k].hp = (CLASSES[k].hp || 1)*BALHP[k];
 const PI2 = Math.PI*2;
 const B = (o,len,w,a=0,d=0,sp=0) => ({o,len,w,a,d,sp});
 Object.assign(CLASSES, {
@@ -800,7 +818,7 @@ function shieldStep(){
 function derived(t){
   const u = t.up, cc = CLASSES[t.cls || 'base'];
   const isE = t !== player && !t.boss, D = DIFFS[diffId], pf = partFactors(t);
-  return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1) * (isE ? D.eHp : 1), dmg: (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6) * pf.w, acc: (0.45 + u.move*0.05) * (cc.mv || 1) * pf.e, regen: 0.02 + u.regen*0.03};
+  return {maxHp: (100 + u.maxHp*25) * (cc.hp || 1) * (isE ? D.eHp * (1 + adaptK()*.04) : 1), dmg: (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6) * pf.w, acc: (0.45 + u.move*0.05) * (cc.mv || 1) * pf.e, regen: 0.02 + u.regen*0.03};
 }
 function gainXp(t, n){
   if (t === player) n = Math.max(1, Math.round(n * DIFFS[diffId].xp));
@@ -816,7 +834,7 @@ function spawnEnemy(){
   const e = {x, y, vx:0, vy:0, r:26, angle:0, hp:100, maxHp:100, cd:0, score:0, recoil:0, level:1, xp:0, points:0,
     up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0}, color: colors[(Math.random()*colors.length)|0], name: names[(Math.random()*names.length)|0],
     cls:'base', slow:0, frenzy:0, aim:{x:0,y:0,active:false}, team:'e'+Math.random(), target:null, wander: rand(0,6.28), think:0};
-  const lv = Math.max(1, Math.min(24, player.level - 2 + DIFFS[diffId].lv + (Math.random()*5|0))); for (let i=1;i<lv;i++){ gainXp(e, xpNeed(e.level)); }
+  const lv = Math.max(1, Math.min(24, player.level - 2 + adaptK() + DIFFS[diffId].lv + (Math.random()*5|0))); for (let i=1;i<lv;i++){ gainXp(e, xpNeed(e.level)); }
   if (run.mode === 'equipos'){ const na = enemies.filter(o => o.tm === 'a').length; e.tm = na < teamN() - 1 ? 'a' : 'b'; e.color = TEAM_COL[e.tm]; const p = freeNear(teamBase(e.tm).x, teamBase(e.tm).y, 40); e.x = p.x; e.y = p.y; }
   enemies.push(e);
 }
@@ -2591,7 +2609,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v34', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v35', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2805,13 +2823,14 @@ function volBlocks(x, y, w){
 let resetArm = 0;
 function settingsPage(cx, y, small){
   label('AJUSTES', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 18 : 34;
-  const w = Math.min(W - 24, 440), rh = small ? 38 : 52, rows = 4, x0 = cx - w/2;
+  const w = Math.min(W - 24, 440), rh = small ? 38 : 52, rows = 5, x0 = cx - w/2;
   panel(x0, y, w, rows*rh + 12, 16);
   const row = (i, name, fn2) => { const yy = y + 6 + i*rh; label(name, x0 + 18, yy + rh/2 + 5, 'bold 14px system-ui', UI.text, 'left', 0); fn2(yy, x0 + w - 18); if (i < rows - 1){ ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x0 + 14, yy + rh - 1, w - 28, 1); } };
   row(0, 'Volumen', (yy, rx2) => volBlocks(rx2 - 170, yy + rh/2 - 14, 170));
   row(1, 'Efectos de sonido', (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', muted ? 'no' : 'si', id => { muted = id === 'no'; saveAudioPrefs(); }, id => id === 'si' ? UI.green : UI.red, 150));
   row(2, 'Música', (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', musicOn ? 'si' : 'no', id => { musicOn = id === 'si'; saveAudioPrefs(); }, id => id === 'si' ? UI.green : UI.red, 150));
-  row(3, 'Datos guardados', (yy, rx2) => { const armed = performance.now() - resetArm < 3000; btn(rx2 - 170, yy + rh/2 - 17, 170, 34, armed ? '¿SEGURO? PULSA OTRA VEZ' : 'BORRAR PROGRESO', () => { if (armed){ achDone = {}; lstats = {}; records = {}; bestScore = 0; tutDone = false; for (const k of ['ns_ach', 'ns_stats', 'ns_rec', 'ns_best', 'ns_tut']) try { localStorage.removeItem(k); } catch(e){} resetArm = 0; } else resetArm = performance.now(); }, {col: UI.red, font: armed ? 10 : 12, r: 10}); });
+  row(3, 'Dificultad adaptativa' + (adaptOn && adapt ? ' (' + (adapt > 0 ? '+' : '') + adapt + ')' : ''), (yy, rx2) => seg(rx2 - 75, yy + rh/2 - 16, ['si', 'no'], id => id === 'si' ? 'Sí' : 'No', adaptOn ? 'si' : 'no', id => setAdaptOn(id === 'si'), id => id === 'si' ? UI.green : UI.red, 150));
+  row(4, 'Datos guardados', (yy, rx2) => { const armed = performance.now() - resetArm < 3000; btn(rx2 - 170, yy + rh/2 - 17, 170, 34, armed ? '¿SEGURO? PULSA OTRA VEZ' : 'BORRAR PROGRESO', () => { if (armed){ achDone = {}; lstats = {}; records = {}; bestScore = 0; tutDone = false; adapt = 0; for (const k of ['ns_ach', 'ns_stats', 'ns_rec', 'ns_best', 'ns_tut', 'ns_adapt']) try { localStorage.removeItem(k); } catch(e){} resetArm = 0; } else resetArm = performance.now(); }, {col: UI.red, font: armed ? 10 : 12, r: 10}); });
   y += rows*rh + 12 + 14;
   if (!small && !touchMode && y + 130 < H){ label('CONTROLES', cx, y + 6, 'bold 10px system-ui', UI.dimmer, 'center', 0); keycaps([['WASD', 'mover'], ['Ratón', 'apuntar'], ['Clic', 'disparar'], ['1-6', 'mejoras'], ['Z-G', 'clase'], ['E', 'habilidad'], ['T', 'árbol'], ['P', 'pausa'], ['M', 'sonido'], ['N', 'música'], ['F', 'rendimiento']], cx, y + 32, Math.min(W - 24, 520)); y += 100; }
   btn(cx - 100, Math.min(y, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 16, r: 14});
