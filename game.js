@@ -1,4 +1,5 @@
-// Neon Siege - v48: online pulido (sonidos ajenos, reconexión, límites).
+// Neon Siege - v51: árbol reducido a 18 clases (ver ANALISIS_NAVES.md).
+// v48: online pulido (sonidos ajenos, reconexión, límites).
 // v47: multijugador online (net.js + server.js; anfitrión autoritativo).
 // v46: idioma inglés (i18n_en.js) con selector Español/English.
 // v45: pantalla Datos y rendimiento (calidad gráfica auto/alta/baja, exportar e importar progreso).
@@ -549,8 +550,8 @@ function pickClass(i){
   player.cls = opts[i];
   player.hp += Math.max(0, derived(player).maxHp - before);
   sfx('evolve'); ring(player.x, player.y, ['#19c6ff', '#b58bff', '#ffd84a'][depth] || '#fff', 140 + depth*40, 6 + depth*2);
-  if (depth === 2){ addShake(10); ring(player.x, player.y, '#ff8fe0', 260, 10); }
-  unlock('evo'); if (depth >= 2) unlock('tier3'); dstat('evos'); saveJ('ns_stats', lstats);
+  if (depth === 1){ addShake(10); ring(player.x, player.y, '#ff8fe0', 260, 10); }
+  unlock('evo'); if (depth >= 1) unlock('tier3'); dstat('evos'); saveJ('ns_stats', lstats);
 }
 addEventListener('keydown', e => {
   if (rebinding){ e.preventDefault(); const k = e.key.toLowerCase(); if (k === 'escape'){ rebinding = null; rebindMsg = ''; } else if (setBind(rebinding, k)) rebinding = null; return; }
@@ -851,90 +852,48 @@ const CLASSES = {
   burst:  {name:'Ráfaga', key:'E', rl:1.9, dm:.55, sp:.9, barrels:[{o:0,len:30,w:26,a:-.3,d:0,sp:1},{o:0,len:34,w:26,a:0,d:0},{o:0,len:30,w:26,a:.3,d:0,sp:1}]},
 };
 // v35: pasada de equilibrio (multiplicador por clase final, medido en duelos 1v1 entre las 30 clases finales)
-const BAL = {"octo":1.027,"cross":1.088,"trio":1.008,"lancers":1.457,"tesla":1.253,"twinrail":1.471,"ghost":1.464,"hunter":1.424,"tempest":1.147,"hail":1.154,"titan":0.586,"cluster":1.263,"citadel":0.661,"bulwark":0.797,"breaker":0.928,"rampart":0.937,"plaga":0.864,"rapaces":0.973,"halo":1.074,"aegis":0.834,"aguacero":0.878,"cascada":1.035,"leviatan":0.904,"aguja":0.925,"facetas":1.11,"espejo":1.122,"horizonte":1.384,"remolino":0.941,"fulgor":1.32,"nexo":1.227};
+const BAL = {"octo":1.027,"tempest":1.147,"titan":0.586,"rapaces":0.973,"halo":1.074,"cascada":1.035,"espejo":1.122,"horizonte":1.384,"fulgor":1.32};
 for (const k in BAL){ const c = CLASSES[k], f = BAL[k]; if (!c) continue; c.dm *= f; if (c.drone && c.drone.kind !== 'guard'){ c.drone.dmg *= f; c.drone.hp *= f; c.drone.max = Math.max(2, c.drone.max*Math.pow(f, .6)); } }
-const BALHP = {titan:.82, citadel:.78, bulwark:.92, aegis:.92, ghost:1.2, hunter:1.3, twinrail:1.4, lancers:1.4};
+const BALHP = {titan:.82};
 for (const k in BALHP) if (CLASSES[k]) CLASSES[k].hp = (CLASSES[k].hp || 1)*BALHP[k];
 const PI2 = Math.PI*2;
 const B = (o,len,w,a=0,d=0,sp=0) => ({o,len,w,a,d,sp});
 Object.assign(CLASSES, {
-  quad:    {name:'Cuádruple', rl:1.0, dm:.7, sp:1, barrels:[B(0,34,18),B(0,34,18,Math.PI/2),B(0,34,18,Math.PI),B(0,34,18,-Math.PI/2)]},
-  heavy:   {name:'Gemelos Pesados', rl:1.3, dm:1.5, sp:1.1, barrels:[B(-14,40,22),B(14,40,22,0,6)]},
   rail:    {name:'Railgun', rl:3.2, dm:4.2, sp:2.1, pierce:3, barrels:[B(0,64,16)]},
-  assassin:{name:'Asesino', rl:1.5, dm:2.2, sp:2.2, barrels:[B(0,74,13)]},
-  storm:   {name:'Tormenta', rl:1.8, dm:.5, sp:.95, barrels:[-.6,-.3,0,.3,.6].map(a=>B(0,30,22,a,0,1))},
-  mortar:  {name:'Mortero', rl:3.0, dm:4, sp:.55, big:1, barrels:[B(0,28,38)]},
 });
-CLASSES.mortar.rad = 18;
 const ring8 = (n, len, w) => Array.from({length: n}, (_, i) => B(0, len, w, i * Math.PI * 2 / n));
 const fan = (n, spread, len, w) => Array.from({length: n}, (_, i) => B(0, len, w, (i - (n-1)/2) * spread, 0, 1));
 Object.assign(CLASSES, {
   // --- rama Bastión (nueva): tanques pesados ---
   bastion:  {name:'Bastión', rl:1.5, dm:1.6, sp:.8, rad:13, hp:1.5, mv:.85, barrels:[B(0,34,34)]},
-  torreta:  {name:'Torreta', rl:1.7, dm:1.2, sp:.9, rad:11, hp:1.6, mv:.85, barrels:[B(0,32,26)], turrets:[{x:-.15,y:.7,rg:440,rl:2.2,dm:.55,sp:1.15,w:9},{x:-.15,y:-.7,rg:440,rl:2.2,dm:.55,sp:1.15,w:9}]},
-  fortin:   {name:'Fortín', rl:1.8, dm:1.5, sp:.85, rad:12, hp:2.3, mv:.72, barrels:[B(0,30,30)], turrets:[{x:.5,y:.74,rg:470,rl:2.7,dm:.5,sp:1.2,w:8},{x:.5,y:-.74,rg:470,rl:2.7,dm:.5,sp:1.2,w:8},{x:-.45,y:.78,rg:470,rl:2.7,dm:.5,sp:1.2,w:8},{x:-.45,y:-.78,rg:470,rl:2.7,dm:.5,sp:1.2,w:8}]},
   artillera:{name:'Artillera', rl:2.1, dm:2.0, sp:1.0, rad:12, hp:1.7, mv:.8, barrels:[B(0,42,26)], turrets:[{x:.25,y:.82,rg:620,rl:4.2,dm:1.9,sp:1.6,w:13,big:1},{x:.25,y:-.82,rg:620,rl:4.2,dm:1.9,sp:1.6,w:13,big:1}]},
-  fortress: {name:'Fortaleza', rl:1.5, dm:1.4, sp:.8, rad:12, hp:2, mv:.8, barrels:[B(-12,34,26), B(12,34,26,0,6)]},
-  siege:    {name:'Asedio', rl:2.6, dm:3.2, sp:.7, rad:20, hp:1.6, mv:.8, big:1, barrels:[B(0,36,44)]},
   // --- nivel 3 ---
   octo:     {name:'Octeto', rl:1.1, dm:3.06, sp:1, barrels: ring8(8, 32, 15)},
-  cross:    {name:'Cruz Veloz', rl:.55, dm:1.39, sp:1.15, barrels: ring8(4, 38, 12)},
-  trio:     {name:'Trío Pesado', rl:1.2, dm:1.04, sp:1.1, rad:11, barrels:[B(-17,40,22), B(0,48,22), B(17,40,22,0,7)]},
-  lancers:  {name:'Lanceros', rl:1.1, dm:0.68, sp:1.9, pierce:1, barrels:[B(-12,58,14), B(12,58,14,0,8)]},
-  tesla:    {name:'Tesla', rl:4.6, dm:3.4, sp:2.3, rad:13, pierce:6, bolt:{range:440, cd:50, n:3, dm:2.4}, barrels:[B(0,72,22)]},
-  twinrail: {name:'Rail Doble', rl:3, dm:1.16, sp:2.1, pierce:3, barrels:[B(-10,66,12), B(10,66,12,0,8)]},
-  ghost:    {name:'Fantasma', rl:1.9, dm:1.41, sp:2.7, barrels:[B(0,90,12)]},
-  hunter:   {name:'Cazador', rl:1.3, dm:0.58, sp:2.1, barrels:[B(0,80,12), B(0,62,24,0,6)]},
   tempest:  {name:'Tempestad', rl:2, dm:1.58, sp:.95, barrels: fan(9, .17, 30, 20)},
-  hail:     {name:'Granizo', rl:.75, dm:0.37, sp:1.1, barrels: fan(5, .1, 32, 18)},
   titan:    {name:'Titán', rl:4, dm:17.28, sp:.8, big:1, rad:28, barrels:[B(0,30,54)]},
-  cluster:  {name:'Racimo', rl:3, dm:6.7, sp:.6, big:1, rad:16, barrels: fan(3, .38, 30, 28)},
-  citadel:  {name:'Ciudadela', rl:1.4, dm:2.67, sp:.9, rad:12, hp:3, mv:.7, barrels: ring8(4, 32, 26)},
-  bulwark:  {name:'Baluarte', rl:1.2, dm:1.84, sp:.9, rad:13, hp:2.6, mv:.75, barrels:[B(0,36,42)]},
-  breaker:  {name:'Demoledor', rl:3, dm:3.59, sp:.75, big:1, rad:22, pierce:2, hp:1.8, mv:.8, barrels:[B(0,38,50)]},
-  rampart:  {name:'Muralla', rl:2.2, dm:1.49, sp:.8, big:1, rad:18, hp:3, mv:.7, barrels:[B(-15,34,30), B(15,34,30,0,8)]},
 });
 // --- v9: mecánicas nuevas (drones, misiles, rebotes, singularidades, rayos) ---
 const MS = (o) => Object.assign({turn:.07, spd:7, life:150, aoe:50}, o);
 Object.assign(CLASSES, {
   // Enjambre (drones)
   colmena:  {name:'Colmena', rl:1.0, dm:1, sp:1, barrels:[B(0,30,30)], drone:{kind:'swarm', max:8, hp:18, dmg:7, spd:5.2, r:9}},
-  nube:     {name:'Nube', rl:.5, dm:1, sp:1, barrels:[B(-10,28,18), B(10,28,18,0,6)], drone:{kind:'swarm', max:18, hp:10, dmg:4, spd:6, r:7}},
-  centinela:{name:'Centinela', rl:1.6, dm:1, sp:1, hp:1.3, barrels:[B(0,28,34)], drone:{kind:'guard', max:6, hp:70, dmg:10, spd:6, r:12, orbit:78}},
-  plaga:    {name:'Plaga', rl:.3, dm:0.27, sp:1, barrels: ring8(3, 26, 16), drone:{kind:'swarm', max:11, hp:2.15, dmg:0.81, spd:6.8, r:6}},
   rapaces:  {name:'Rapaces', rl:1.3, dm:0.31, sp:1, barrels:[B(-12,34,22), B(12,34,22,0,6)], drone:{kind:'dive', max:4, hp:9.33, dmg:8.72, spd:8.4, r:11}},
   halo:     {name:'Halo', rl:.9, dm:2.92, sp:1, hp:1.4, barrels: ring8(2, 26, 24), drone:{kind:'guard', max:12, hp:60, dmg:9, spd:6.5, r:10, orbit:96, rings:2}},
-  aegis:    {name:'Égida', rl:2.2, dm:6.29, sp:1, hp:2, mv:.85, barrels:[B(0,28,40)], drone:{kind:'guard', max:3, hp:260, dmg:18, spd:5.5, r:21, orbit:92}},
   // Arsenal (misiles teledirigidos)
   arsenal:  {name:'Arsenal', rl:2.0, dm:1.3, sp:.9, rad:8, barrels:[B(0,32,28)], missile: MS({})},
-  salvo:    {name:'Salva', rl:2.8, dm:.9, sp:.9, rad:7, barrels: fan(3, .22, 30, 20), missile: MS({aoe:42})},
-  perseguidor:{name:'Perseguidor', rl:3.2, dm:3, sp:.7, rad:12, barrels:[B(0,34,34)], missile: MS({turn:.05, spd:6, aoe:85, life:190})},
-  aguacero: {name:'Aguacero', rl:3, dm:0.29, sp:.95, rad:6, barrels: fan(6, .2, 30, 16), missile: MS({turn:.08, aoe:36, spd:7.5})},
   cascada:  {name:'Cascada', rl:3, dm:1.01, sp:.9, rad:8, barrels: fan(2, .3, 30, 24), missile: MS({split:3, splitAt:42, aoe:40})},
-  leviatan: {name:'Leviatán', rl:5, dm:3.12, sp:.55, rad:20, barrels:[B(0,34,48)], missile: MS({turn:.035, spd:5, aoe:150, life:230})},
-  aguja:    {name:'Aguja', rl:1.6, dm:1.16, sp:1.5, rad:6, barrels:[B(0,52,14)], missile: MS({turn:.13, spd:11, aoe:26, life:130})},
   // Prisma (rebotes que ganan daño)
-  prisma:   {name:'Prisma', rl:1.4, dm:1.3, sp:1.5, rad:9, bounce:3, growth:1.35, barrels:[B(0,46,18)]},
-  facetas:  {name:'Facetas', rl:1.6, dm:1.53, sp:1.5, rad:8, bounce:4, growth:1.3, barrels: fan(3, .24, 40, 16)},
   espejo:   {name:'Espejo', rl:2.2, dm:2.05, sp:1.9, rad:11, bounce:5, growth:1.6, pierce:1, barrels:[B(0,60,18)]},
   // Gravitón (singularidades)
-  graviton: {name:'Gravitón', rl:4, dm:.9, sp:.28, rad:16, well:{R:170, life:190, pull:.5}, barrels:[B(0,32,36)]},
   horizonte:{name:'Horizonte', rl:5.5, dm:2.51, sp:.3, rad:18, well:{R:210, life:170, pull:.65, implode:1}, barrels:[B(0,34,42)]},
-  remolino: {name:'Remolino', rl:3.4, dm:0.69, sp:.33, rad:12, well:{R:150, life:230, pull:.8, spin:1}, barrels:[B(-10,30,24), B(10,30,24,0,6)]},
   // Arco (rayos encadenados)
-  arco:     {name:'Arco Voltaico', rl:1.5, dm:.9, sp:1.3, rad:8, chain:{n:3, range:230}, bolt:{range:340, cd:80, n:2, dm:1.1}, barrels:[B(-10,36,16), B(10,36,16,0,6)]},
   fulgor:   {name:'Fulgor', rl:2.4, dm:3.16, sp:1.5, rad:9, chain:{n:7, range:260}, bolt:{range:400, cd:55, n:4, dm:2.0}, barrels:[B(0,50,20)]},
-  nexo:     {name:'Nexo', rl:1.3, dm:0.82, sp:1.3, rad:8, chain:{n:4, range:230, slow:1}, bolt:{range:340, cd:60, n:3, dm:.9, slow:1}, barrels: fan(3, .14, 36, 14)},
 });
 // árbol de evolución: cada clase -> opciones siguientes. Niveles requeridos por profundidad.
 const NEXT = {
   base:['duo','sniper','burst','bastion','colmena','arsenal'],
-  duo:['quad','heavy','arco'], sniper:['rail','assassin','prisma'], burst:['storm','mortar','graviton'], bastion:['fortress','siege','torreta'], torreta:['fortin','artillera'],
-  colmena:['nube','centinela'], arsenal:['salvo','perseguidor'],
-  arco:['fulgor','nexo'], prisma:['facetas','espejo'], graviton:['horizonte','remolino'],
-  nube:['plaga','rapaces'], centinela:['halo','aegis'], salvo:['aguacero','cascada'], perseguidor:['leviatan','aguja'],
-  quad:['octo','cross'], heavy:['trio','lancers'], rail:['tesla','twinrail'], assassin:['ghost','hunter'],
-  storm:['tempest','hail'], mortar:['titan','cluster'], fortress:['citadel','bulwark'], siege:['breaker','rampart'],
+  duo:['octo','fulgor'], sniper:['rail','espejo'], burst:['tempest','titan','horizonte'], bastion:['artillera'],
+  colmena:['rapaces','halo'], arsenal:['cascada'],
 };
 const TIER_LV = [4, 9, 15];
 const ABIL = {
@@ -2561,11 +2520,7 @@ const BRANCH_COL = {duo: '#4fd8ff', sniper: '#ffd84a', burst: '#ff8fe0', bastion
 const _bc = {};
 function branchCol(k){ k = k || 'base'; if (_bc[k] !== undefined) return _bc[k]; let cur = k, guard = 0; while (cur && !BRANCH_COL[cur] && guard++ < 6){ let par = null; for (const p in NEXT) if (NEXT[p].includes(cur)){ par = p; break; } cur = par; } return _bc[k] = BRANCH_COL[cur] || null; }
 const KIND = {base: 'dart', duo: 'twin', sniper: 'needle', burst: 'crescent', bastion: 'fort', colmena: 'hive', arsenal: 'manta',
-  quad: 'wide', heavy: 'twin', arco: 'orb', rail: 'needle', assassin: 'delta', prisma: 'saucer', storm: 'crescent', mortar: 'heavy', graviton: 'ring',
-  fortress: 'fort', siege: 'heavy', nube: 'hive', centinela: 'carrier', salvo: 'manta', perseguidor: 'delta',
-  octo: 'spike', cross: 'wide', trio: 'twin', lancers: 'lancer', tesla: 'orb', twinrail: 'twin', ghost: 'delta', hunter: 'lancer', tempest: 'crescent', hail: 'manta',
-  titan: 'heavy', cluster: 'fort', citadel: 'fort', bulwark: 'heavy', breaker: 'heavy', rampart: 'fort', plaga: 'hive', rapaces: 'delta', halo: 'ring', aegis: 'saucer',
-  aguacero: 'manta', cascada: 'crescent', leviatan: 'carrier', aguja: 'needle', facetas: 'saucer', espejo: 'orb', horizonte: 'ring', remolino: 'ring', fulgor: 'orb', nexo: 'orb'};
+  rail: 'needle', espejo: 'orb', octo: 'spike', fulgor: 'orb', tempest: 'crescent', titan: 'heavy', horizonte: 'ring', artillera: 'heavy', rapaces: 'delta', halo: 'ring', cascada: 'crescent'};
 
 // ---- v29: un casco único por clase ----
 const FUS = (n, w, t = .6, back = -.98) => [[n, 0], [n*.5, w*.55], [.15, w], [-.5, w*.95], [back, w*t], [back, -w*t], [-.5, -w*.95], [.15, -w], [n*.5, -w*.55]];
@@ -2574,55 +2529,19 @@ const PD = (x, y, len, w, nose = .7) => { const h = len/2; return [[x + h, y], [
 const _ln = (g, r, pts, col, w, close) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0]*r, p[1]*r)); if (close) g.closePath(); g.stroke(); };
 const _dot = (g, x, y, rad, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); };
 const NS = {
-  quad:    {wings: [WG(.2, -.6, .2, .5, .8, .1)], parts: [PD(-.1, .5, 1.3, .12), PD(-.2, .88, 1.0, .11)], fus: FUS(1.0, .15, 1, -.9), cock: .45, ck: [.45, .2, .09], eng: [.5, -.5, .88, -.88], ex: -.85, noStripe: 1},
-  heavy:   {wings: [WG(.2, -.6, .2, .4, .8, .15)], parts: [PD(-.15, .56, 1.3, .3, .6)], fus: FUS(1.0, .2, 1, -.9), cock: .5, ck: [.5, .2, .1], eng: [.55, -.55, 0], ex: -.9},
-  arco:    {wings: [WG(.9, .1, 1.3, .72, .2, .14), WG(-.3, -.95, -.7, .85, .3, .15)], fus: FUS(.95, .2, .7), cock: .3, eng: [-.15, .15], extra: (g, r, c, a, lw) => { _ln(g, r, [[1.3, .72], [1.0, .4], [1.15, .2], [.95, 0], [1.15, -.2], [1.0, -.4], [1.3, -.72]], a, lw*.8); } },
   octo:    {wings: [], arms: {n: 8, len: 1.08, w: .13, a0: .39, tip: .5, tipDot: 1}, fus: ng(8, .5, .5, .39), cock: .1, ck: [.1, .28, .2], eng: [0], ex: -.55, noStripe: 1, noPanel: 1},
-  cross:   {wings: [WG(.15, -.15, 0, 1.0, .3, .14), WG(-.55, -.95, -.9, .45, .2, .14)], fus: FUS(1.4, .17, .8), cock: .6, ck: [.6, .22, .09], eng: [-.1, .1]},
-  trio:    {wings: [WG(.0, -.5, .0, .45, .5, .15)], parts: [PD(-.5, .62, .9, .2)], fus: FUS(1.25, .22, .8), cock: .5, eng: [-.62, .62, 0], ex: -.95, extra: (g, r, c, a, lw) => { _dot(g, 1.0*r, 0, r*.07, a); }},
-  lancers: {wings: [WG(-.3, -.9, -.5, .9, .35, .15)], parts: [PD(.25, .42, 1.9, .08, .35)], fus: FUS(.9, .2, .8), cock: .35, eng: [-.45, .45, 0]},
   fulgor:  {wings: [[[.6, .14], [.2, .55], [.55, .55], [-.2, 1.0], [-.1, .45], [-.4, .45], [-.6, .14]]], fus: FUS(1.0, .2, .7), cock: .4, eng: [-.2, .2], extra: (g, r, c, a, lw) => { _ln(g, r, [[.9, 0], [.5, .12], [.3, -.12], [-.1, .12], [-.3, -.12], [-.7, .1]], a, lw*.8); }},
-  nexo:    {wings: [], bays: [[.5, .7, .15], [-.1, .95, .15], [-.7, .7, .15]], noStem: 1, fus: ng(6, .55, .55, 0), cock: .1, ck: [.1, .3, .2], eng: [-.2, .2], ex: -.55, extra: (g, r, c, a, lw) => { for (const m of [1, -1]) for (const q of [[.5, .7], [-.1, .95], [-.7, .7]]) _ln(g, r, [[.1, 0], [q[0], q[1]*m]], a, lw*.7); }},
-  tesla:   {wings: [WG(-.2, -.9, -.4, .6, .3, .12)], fus: FUS(1.2, .16, .8), cock: .75, ck: [.75, .18, .08], eng: [0], extra: (g, r, c, a, lw) => { for (const x of [.55, .25, -.05, -.35]){ g.strokeStyle = a; g.lineWidth = lw*.9; g.beginPath(); g.ellipse(x*r, 0, r*.07, r*.3, 0, 0, 7); g.stroke(); } _dot(g, 1.18*r, 0, r*.1, '#fff'); }},
-  twinrail:{wings: [WG(-.4, -.95, -.7, .85, .25, .2)], parts: [PD(.15, .3, 2.0, .07, .9)], fus: FUS(.9, .17, .9), cock: .3, eng: [.3, -.3], ex: -.85},
-  ghost:   {wings: [], dark: 1, fusCol: ['#5d5a86', '#2a2850', '#14122c'], fus: [[1.1, 0], [-.2, .8], [-.55, .95], [-.45, .25], [-.95, 0], [-.45, -.25], [-.55, -.95], [-.2, -.8]], cock: .35, ck: [.35, .22, .09], eng: [-.2, .2], ex: -.85, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.8, 0], [-.2, .55]], c, lw*.6); _ln(g, r, [[.8, 0], [-.2, -.55]], c, lw*.6); }},
-  hunter:  {wings: [WG(.6, .15, .95, .42, .15, .12), WG(-.5, -.9, -.6, .7, .3, .14)], fus: FUS(1.3, .15, .8), cock: .75, ck: [.75, .16, .07], eng: [0], extra: (g, r, c, a, lw) => { g.strokeStyle = a; g.lineWidth = lw*.8; g.beginPath(); g.arc(.35*r, 0, r*.12, 0, 7); g.stroke(); _ln(g, r, [[.2, 0], [.5, 0]], a, lw*.6); _ln(g, r, [[.35, -.15], [.35, .15]], a, lw*.6); }},
   rail:    {wings: [WG(-.1, -.7, -.4, .4, .2, .1)], fus: FUS(.95, .22, .8), cock: .2, eng: [0], extra: (g, r, c, a, lw) => { g.fillStyle = '#10162a'; g.fillRect(-.7*r, -.07*r, 2.25*r, .14*r); g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.strokeRect(-.7*r, -.07*r, 2.25*r, .14*r); g.fillStyle = a; g.fillRect(-.6*r, -.025*r, 2.1*r, .05*r); }},
-  assassin:{wings: [[[.2, .12], [-.6, 1.0], [-.72, 1.0], [-.2, .12]]], fus: FUS(1.3, .14, .5), cock: .55, ck: [.55, .2, .08], eng: [-.1, .1]},
-  prisma:  {wings: [], fus: ng(4, .92, .5, 0), cock: 0, ck: [.02, .24, .14], eng: [0], ex: -.8, noStripe: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.92, 0], [0, .5], [-.92, 0], [0, -.5]], c, lw*.8, true); _ln(g, r, [[0, .5], [0, -.5]], a, lw*.6); _ln(g, r, [[.92, 0], [-.92, 0]], 'rgba(255,255,255,.55)', lw*.5); }},
-  facetas: {wings: [], bays: [[.3, .78, .1], [-.5, .7, .1]], noStem: 1, fus: ng(6, .82, .62, 0), cock: 0, ck: [0, .22, .15], eng: [-.25, .25], ex: -.8, noStripe: 1, extra: (g, r, c, a, lw) => { const P = ng(6, .82, .62, 0); for (const p of P) _ln(g, r, [[0, 0], p], 'rgba(255,255,255,.5)', lw*.5); _ln(g, r, P, a, lw*.8, true); }},
   espejo:  {wings: [WG(.35, -.35, 0, .85, .4, .26)], fus: [[1.0, 0], [.25, .3], [-.25, .3], [-1.0, 0], [-.25, -.3], [.25, -.3]], cock: 0, ck: [0, .2, .12], eng: [0], ex: -.95, noStripe: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.7, -.1], [.2, .24]], 'rgba(255,255,255,.7)', lw); _ln(g, r, [[-.2, -.24], [-.7, .1]], 'rgba(255,255,255,.7)', lw); }},
-  storm:   {wings: [WG(.7, -.1, 1.05, 1.0, .5, .2), WG(-.3, -.95, -.5, .95, .3, .2)], fus: FUS(1.0, .24, .6), cock: .3, eng: [-.15, .15], rim: 1},
-  mortar:  {wings: [WG(.3, -.5, .3, .85, .4, .5)], fus: [[.8, .3], [.6, .55], [-.7, .58], [-.98, .4], [-.98, -.4], [-.7, -.58], [.6, -.55], [.8, -.3]], cock: .62, ck: [.62, .2, .14], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { g.fillStyle = '#10162a'; g.beginPath(); g.arc(-.1*r, 0, r*.3, 0, 7); g.fill(); g.strokeStyle = a; g.lineWidth = lw*1.3; g.stroke(); _dot(g, -.1*r, 0, r*.13, '#000'); }},
-  graviton:{wings: [], ring: .85, rw: .2, fus: ng(10, .58, .5), cock: .1, ck: [.1, .27, .17], eng: [-.25, .25], ex: -.8, extra: (g, r, c, a, lw) => { _dot(g, 0, 0, r*.17, '#000'); g.strokeStyle = a; g.lineWidth = lw*.7; g.beginPath(); g.arc(0, 0, r*.2, 0, 7); g.stroke(); }},
   tempest: {wings: [], arms: {n: 3, len: 1.1, w: .3, a0: .2, tip: .3}, fus: ng(8, .42, .42), cock: .1, ck: [.1, .25, .18], eng: [0], ex: -.45, noStripe: 1, noPanel: 1},
-  hail:    {wings: [WG(.2, -.6, .1, .7, .5, .3)], fus: FUS(.9, .35, 1, -.9), cock: .4, ck: [.4, .22, .13], eng: [], ex: -.9, noStripe: 1, extra: (g, r, c, a, lw) => { for (let k = -2; k <= 2; k++){ g.fillStyle = '#eaf6ff'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.6; g.beginPath(); g.arc(-.9*r, k*.2*r, r*.085, 0, 7); g.fill(); g.stroke(); } }},
   titan:   {wings: [], parts: [PD(.3, .78, .8, .18)], fus: [[1.0, .3], [.9, .6], [-.8, .7], [-1.0, .55], [-1.0, -.55], [-.8, -.7], [.9, -.6], [1.0, -.3]], cock: .6, ck: [.6, .22, .18], eng: [-.45, -.15, .15, .45], ex: -1.0, rim: 1, noStripe: 1},
-  cluster: {wings: [], bays: [[.6, .4, .22], [.1, .72, .22], [-.45, .6, .22], [-.8, .25, .2]], noStem: 1, fus: ng(7, .48, .48), cock: .1, ck: [.1, .26, .2], eng: [0], ex: -.9, noStripe: 1, noPanel: 1},
   horizonte:{wings: [], ringE: [.98, .32], fus: ng(8, .42, .42), cock: .1, ck: [.1, .26, .18], eng: [-.15, .15], ex: -.85, noStripe: 1},
-  remolino:{wings: [], arcs: .86, arms: {n: 3, len: .7, w: .12, a0: 0}, fus: ng(6, .36, .36), cock: .1, ck: [.1, .2, .15], eng: [0], ex: -.55, noStripe: 1, noPanel: 1},
-  torreta: {wings: [WG(.15, -.55, .1, .5, .5, .25)], fus: FUS(1.0, .34, .9, -.9), cock: .45, ck: [.45, .22, .13], eng: [-.3, .3], rim: 1, noStripe: 1},
-  fortin:  {wings: [], fus: ng(8, .95, .72, .39), cock: .1, ck: [.1, .26, .2], eng: [-.3, 0, .3], ex: -.9, rim: 1, noStripe: 1, noPanel: 1},
   artillera:{wings: [], parts: [PD(.25, .82, 1.1, .2, .6)], fus: FUS(1.15, .3, .85, -.95), cock: .6, ck: [.6, .2, .12], eng: [-.3, 0, .3], rim: 1},
-  fortress:{wings: [], fus: [[.95, .25], [.8, .55], [-.7, .6], [-.98, .45], [-.98, -.45], [-.7, -.6], [.8, -.55], [.95, -.25]], cock: .25, ck: [.25, .22, .13], eng: [-.35, 0, .35], rim: 1, extra: (g, r, c, a, lw) => { for (const [x, y] of [[.5, .8], [.5, -.8], [-.4, .86], [-.4, -.86]]){ g.fillStyle = '#9aa5c4'; g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.fillRect((x - .17)*r, (y - .17)*r, .34*r, .34*r); g.strokeRect((x - .17)*r, (y - .17)*r, .34*r, .34*r); g.fillStyle = a; g.fillRect((x - .1)*r, (y - .1)*r, .2*r, .2*r); _ln(g, r, [[x, y], [x + .3, y]], '#0b1020', lw*1.8); } }},
-  siege:   {wings: [], fus: [[1.28, 0], [.8, .55], [-.2, .62], [-.95, .5], [-.95, -.5], [-.2, -.62], [.8, -.55]], cock: .1, ck: [.1, .2, .13], eng: [-.3, 0, .3], noStripe: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.95, .38], [.55, 0], [.95, -.38]], c, lw*1.4); _ln(g, r, [[.65, .38], [.25, 0], [.65, -.38]], c, lw*1.4); }},
-  citadel: {wings: [], fus: [[.9, .52], [-.95, .52], [-.95, -.52], [.9, -.52]], cock: .1, ck: [.1, .3, .22], eng: [-.3, 0, .3], rim: 1, extra: (g, r, c, a, lw) => { for (const [x, y] of [[.7, .68], [.7, -.68], [-.7, .68], [-.7, -.68]]){ g.fillStyle = '#aab4d0'; g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.beginPath(); g.arc(x*r, y*r, r*.23, 0, 7); g.fill(); g.stroke(); g.fillStyle = c; g.beginPath(); g.arc(x*r, y*r, r*.12, 0, 7); g.fill(); for (let k = 0; k < 4; k++){ const q = k*1.5708 + .785; _dot(g, x*r + Math.cos(q)*r*.23, y*r + Math.sin(q)*r*.23, r*.04, a); } } }},
-  bulwark: {wings: [], fus: FUS(.8, .34, .9), cock: .2, ck: [.2, .22, .14], eng: [-.3, 0, .3], extra: (g, r, c, a, lw) => { g.strokeStyle = '#0b1020'; g.lineWidth = r*.3; g.beginPath(); g.arc(-.15*r, 0, r*1.15, -.9, .9); g.stroke(); g.strokeStyle = c; g.lineWidth = r*.17; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = r*.04; g.beginPath(); g.arc(-.15*r, 0, r*1.2, -.7, .3); g.stroke(); }},
-  breaker: {wings: [WG(.2, -.5, .5, .8, .3, .3)], parts: [PD(-.2, .58, 1.1, .17, .5)], fus: FUS(1.0, .3, .8), cock: .35, eng: [.58, -.58, 0], ex: -.8, extra: (g, r, c, a, lw) => { g.fillStyle = '#d6deef'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.9; for (const k of [-1, 0, 1]){ g.beginPath(); g.moveTo(.98*r, k*.2*r); g.lineTo(1.4*r, k*.28*r + (k ? 0 : 0)); g.lineTo(.98*r, k*.2*r + .1*r); g.closePath(); g.fill(); g.stroke(); } }},
-  rampart: {wings: [], fus: [[.45, .95], [-.45, .95], [-.7, .8], [-.7, -.8], [-.45, -.95], [.45, -.95], [.55, -.6], [.55, .6]], cock: 0, ck: [0, .24, .16], eng: [-.6, -.2, .2, .6], ex: -.7, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { g.fillStyle = a; for (let k = -4; k <= 4; k++) g.fillRect(.45*r, (k*.2 - .07)*r, .14*r, .14*r); _ln(g, r, [[.3, -.9], [.3, .9]], c, lw*1.2); }},
-  nube:    {wings: [], bays: [[.5, .55, .3], [.0, .8, .3], [-.55, .62, .28]], noStem: 1, fus: ng(10, .8, .6), fusCol: ['#ffffff', '#dfe9ff', '#aebbe0'], cock: .1, ck: [.1, .26, .17], eng: [-.25, .25], ex: -.85, noStripe: 1, noPanel: 1},
-  plaga:   {wings: [WG(.1, -.4, -.1, .8, .4, .2)], arms: {n: 6, len: 1.0, w: .05, a0: .52, tip: .6}, fus: ng(8, .5, .38), cock: .35, ck: [.35, .2, .13], eng: [], ex: -.9, noStripe: 1, noPanel: 1, extra: (g, r, c, a, lw) => { g.fillStyle = shade(c, -.2); g.strokeStyle = '#0b1020'; g.lineWidth = lw; g.beginPath(); g.ellipse(-.7*r, 0, r*.36, r*.28, 0, 0, 7); g.fill(); g.stroke(); for (const x of [-.55, -.7, -.85]) _ln(g, r, [[x, -.22], [x, .22]], '#0b1020', lw*.6); }},
   rapaces: {wings: [WG(.5, -.1, 1.1, .95, .12, .15), WG(-.2, -.95, -.5, .7, .35, .15)], fus: FUS(1.15, .2, .5), cock: .45, eng: [-.12, .12], extra: (g, r, c, a, lw) => { g.fillStyle = '#ffd65a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.8; g.beginPath(); g.moveTo(1.15*r, 0); g.lineTo(.85*r, .08*r); g.lineTo(.85*r, -.08*r); g.closePath(); g.fill(); g.stroke(); }},
   halo:    {wings: [], ring: .92, rw: .08, fus: FUS(.62, .2, .8, -.6), cock: .2, ck: [.2, .18, .1], eng: [-.1, .1], ex: -.6, extra: (g, r, c, a, lw) => { g.strokeStyle = 'rgba(255,240,170,.7)'; g.lineWidth = lw*.5; g.beginPath(); g.arc(0, 0, r*.78, 0, 7); g.stroke(); }},
-  aegis:   {wings: [], fus: ng(16, .9, .7), cock: .1, ck: [.1, .34, .22], eng: [-.4, .4], ex: -.85, rim: 1, extra: (g, r, c, a, lw) => { g.strokeStyle = a; g.lineWidth = r*.1; g.globalAlpha = .85; g.beginPath(); g.arc(0, 0, r*1.1, -1.0, 1.0); g.stroke(); g.globalAlpha = .35; g.lineWidth = r*.22; g.stroke(); g.globalAlpha = 1; }},
-  salvo:   {wings: [[[.75, .15], [.05, 1.05], [-.5, 1.0], [-.95, .42], [-.95, .12]]], fus: FUS(.9, .22, .55), cock: .35, eng: [-.2, .2], extra: (g, r, c, a, lw) => { for (const m of [1, -1]) for (const [x, y] of [[.3, .45], [.0, .66], [-.3, .85]]){ g.fillStyle = '#10162a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.6; g.beginPath(); g.arc(x*r, y*r*m, r*.09, 0, 7); g.fill(); g.stroke(); _dot(g, x*r, y*r*m, r*.045, a); } }},
-  perseguidor:{wings: [WG(.4, -.95, -.9, .8, .3, .18)], fus: FUS(1.0, .2, .6), cock: .2, ck: [.2, .2, .1], eng: [-.15, .15], extra: (g, r, c, a, lw) => { g.strokeStyle = a; g.lineWidth = lw; g.beginPath(); g.arc(.85*r, 0, r*.2, 0, 7); g.stroke(); _ln(g, r, [[.62, 0], [1.08, 0]], a, lw*.6); _ln(g, r, [[.85, -.22], [.85, .22]], a, lw*.6); }},
-  aguacero:{wings: [WG(.3, -.5, -.2, 1.0, .8, .2)], fus: FUS(.95, .22, .8), cock: .5, eng: [-.2, .2], extra: (g, r, c, a, lw) => { for (let k = -3; k <= 3; k++){ g.fillStyle = '#10162a'; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.5; g.fillRect(-.5*r, (k*.27 - .06)*r, .3*r, .12*r); g.strokeRect(-.5*r, (k*.27 - .06)*r, .3*r, .12*r); _dot(g, -.5*r, k*.27*r, r*.035, a); } }},
   cascada: {wings: [[[.5, .15], [.5, .4], [.2, .4], [.2, .7], [-.2, .7], [-.2, 1.0], [-.95, 1.0], [-.95, .15]]], fus: FUS(1.0, .2, .8), cock: .4, eng: [-.15, .15]},
-  leviatan:{wings: [WG(.3, -.1, 0, .8, .3, .45), WG(-.5, -1.0, -.8, .9, .4, .3)], fus: [[1.0, 0], [.75, .38], [.2, .55], [-.5, .5], [-1.0, .28], [-1.0, -.28], [-.5, -.5], [.2, -.55], [.75, -.38]], cock: .55, ck: [.55, .13, .09], eng: [-.15, .15], noPanel: 1, extra: (g, r, c, a, lw) => { _ln(g, r, [[.9, -.2], [.82, 0], [.9, .2]], '#0b1020', lw*.9); for (const k of [-2, -1, 0, 1, 2]) _ln(g, r, [[.1 - Math.abs(k)*.08, k*.1], [-.25 - Math.abs(k)*.08, k*.12]], 'rgba(8,10,24,.35)', lw*.6); }},
-  aguja:   {wings: [WG(-.5, -.95, -.85, .4, .2, .06), WG(.1, -.1, -.1, .3, .3, .05)], fus: [[1.5, 0], [.5, .05], [-.9, .09], [-1, .05], [-1, -.05], [-.9, -.09], [.5, -.05]], cock: .55, ck: [.55, .14, .05], eng: [0], noPanel: 1, noStripe: 1, extra: (g, r, c, a, lw) => { g.fillStyle = a; g.strokeStyle = '#0b1020'; g.lineWidth = lw*.7; g.beginPath(); g.moveTo(1.5*r, 0); g.lineTo(1.05*r, .06*r); g.lineTo(1.05*r, -.06*r); g.closePath(); g.fill(); g.stroke(); }},
 };
-const SHIPS = Object.assign({base: SHIP.dart, duo: SHIP.twin, sniper: SHIP.needle, burst: SHIP.crescent, bastion: SHIP.fort, colmena: SHIP.hive, arsenal: SHIP.manta, centinela: SHIP.carrier}, NS);
+const SHIPS = Object.assign({base: SHIP.dart, duo: SHIP.twin, sniper: SHIP.needle, burst: SHIP.crescent, bastion: SHIP.fort, colmena: SHIP.hive, arsenal: SHIP.manta}, NS);
 const getShip = k => SHIPS[k] || SHIP[k] || SHIP.dart;
 function shipKind(k){ k = k || 'base'; if (SHIPS[k]) return k; if (KIND[k]) return KIND[k]; const c = CLASSES[k]; return c.drone ? 'carrier' : (c.hp || 1) >= 1.5 ? 'heavy' : c.barrels.length >= 4 ? 'wide' : (c.dm >= 2.4 || c.sp >= 1.9) ? 'lancer' : 'dart'; }
 // v21/v22: casco de nave (nariz hacia +x): alas del color del equipo, fuselaje metálico, cabina, toberas
@@ -2725,7 +2644,7 @@ function drawTree(){
   const avail = new Set(nextOptions(player.cls, player.level) || []);
 
   const top = H < 460 ? 64 : 92, bot = H - (H < 460 ? 14 : 44), left = 50, labelW = H < 460 ? 78 : 110, right = W - 30 - labelW;
-  const colX = d => left + d * (right - left) / 3, rowH = Math.max(H < 460 ? 26 : 22, (bot - top) / (leaves - 1)), totalH = rowH * (leaves - 1), minS = Math.min(0, (bot - top) - totalH - 8);
+  const MAXD = Math.max(...Object.values(DEPTH)), colX = d => left + d * (right - left) / MAXD, rowH = Math.max(H < 460 ? 26 : 22, (bot - top) / (leaves - 1)), totalH = rowH * (leaves - 1), minS = Math.min(0, (bot - top) - totalH - 8);
   if (treeCenter){ treeScroll = (bot - top)/2 - ys[player.cls] * rowH; treeCenter = false; }
   treeScroll = Math.max(minS, Math.min(0, treeScroll));
   const py = c => top + ys[c] * rowH + treeScroll;
@@ -2752,7 +2671,7 @@ function drawTree(){
   }
   ctx.fillStyle = 'rgba(6,9,22,.985)'; ctx.fillRect(0, 0, W, top - 28); ctx.fillRect(0, bot + 8, W, H);
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (H < 460 ? 18 : W < 520 ? 19 : 26) + 'px system-ui'; ctx.save(); ctx.shadowColor = '#b58bff'; ctx.shadowBlur = 16; ctx.fillText('Árbol de evolución', W < 520 ? W/2 - 40 : W/2, H < 460 ? 26 : W < 520 ? 32 : 38); ctx.restore();
-  ctx.font = '11px system-ui'; ctx.fillStyle = '#8d9ab4'; ['Base', 'Nivel ' + TIER_LV[0], 'Nivel ' + TIER_LV[1], 'Nivel ' + TIER_LV[2]].forEach((t, d) => ctx.fillText(t, colX(d), top - (H < 460 ? 12 : 16)));
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#8d9ab4'; ['Base', 'Nivel ' + TIER_LV[0], 'Nivel ' + TIER_LV[1], 'Nivel ' + TIER_LV[2]].slice(0, MAXD + 1).forEach((t, d) => ctx.fillText(t, colX(d), top - (H < 460 ? 12 : 16)));
   ctx.fillStyle = '#b4bfd6'; ctx.font = '12px system-ui'; ctx.fillText('Tu clase: ' + CLASSES[player.cls].name + ' · Nivel ' + player.level + (touchMode ? '  ·  arrastra para desplazar' : '  —  rueda: desplazar · T / Esc: cerrar'), W/2, H - (H < 460 ? 3 : 16));
   const bx = W - 92, by = 10;
   panel(bx, by, 78, 30, 9, hov(bx, by, 78, 30) ? 'rgba(170,190,255,.8)' : null); label('CERRAR', bx + 39, by + 20, 'bold 13px system-ui', '#fff', 'center', 0);
@@ -2848,7 +2767,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v49', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v51', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2971,7 +2890,7 @@ function setupControl(kind, cx, y, w, tight){
   if (kind === 'diff'){ hd('DIFICULTAD'); seg(cx, y + 16, DIFF_IDS, id => DIFFS[id].name, diffId, setDiff, id => dcol[id], w); dsc(DIFFS[diffId].desc); return tight ? 54 : 76; }
   hd('IA RIVAL'); seg(cx, y + 16, AI_IDS, id => AIS[id].name, aiId, setAi, id => acol[id], w); dsc(AIS[aiId].desc); return tight ? 54 : 76;
 }
-const SHOW = ['base', 'duo', 'sniper', 'quad', 'plaga', 'tesla', 'titan', 'halo', 'aguacero', 'leviatan'];
+const SHOW = ['base', 'duo', 'sniper', 'octo', 'rapaces', 'fulgor', 'titan', 'halo', 'cascada', 'artillera'];
 function drawTitle(x, y, size, align){
   ctx.save(); ctx.font = 'bold ' + size + 'px system-ui'; ctx.lineJoin = 'round'; ctx.textAlign = 'left';
   const w1 = ctx.measureText('NEON ').width, tw = w1 + ctx.measureText('SIEGE').width, x0 = align === 'center' ? x - tw/2 : x;
@@ -3074,7 +2993,7 @@ function menuLobby(){
     bar(lx + 18, dy0 + dh - 30, lw - 36 - 70, 8, pv/q.tgt, '#ffc83d', '#ffe27a'); coin(lx + lw - 70, dy0 + dh - 26, 9); label('+' + q.rew, lx + lw - 56, dy0 + dh - 21, 'bold 14px system-ui', '#ffe27a', 'left', 0); }
   else { label('¡TODOS COMPLETADOS!', lx + 18, dy0 + 62, 'bold 17px system-ui', UI.green, 'left', 0); label('Racha de ' + (dd.streak || 0) + ' día(s). Vuelve mañana.', lx + 18, dy0 + 86, '13px system-ui', UI.dim, 'left', 0); }
   uiButtons.push({x: lx, y: dy0, w: lw, h: dh, fn: () => { menuPage = 'desafios'; }});
-  { const ty0 = dy0 + dh + 16, th = my - 16 - ty0; if (th >= 86){ const TIPS = ['Alcanza el nivel 4 para evolucionar tu nave. ¡Hay 55 clases distintas!', 'Con todas las mejoras al máximo se desbloquea la Maestría dorada (tecla 7).', 'Las naves eléctricas lanzan rayos automáticos que saltan entre enemigos.', 'Torreta, Fortín y Artillera llevan torretas que apuntan y disparan solas.', 'En el Laboratorio puedes probar cualquier nave y su habilidad.', 'El escudo de energía se regenera si pasas unos segundos sin recibir daño.', 'Completa los 3 desafíos diarios para mantener tu racha.'], tip = TIPS[Math.floor(now/7000) % TIPS.length];
+  { const ty0 = dy0 + dh + 16, th = my - 16 - ty0; if (th >= 86){ const TIPS = ['Alcanza el nivel 4 para evolucionar tu nave. ¡Hay ' + (Object.keys(CLASSES).length - 1) + ' clases distintas!', 'Con todas las mejoras al máximo se desbloquea la Maestría dorada (tecla 7).', 'Las naves eléctricas lanzan rayos automáticos que saltan entre enemigos.', 'Torreta, Fortín y Artillera llevan torretas que apuntan y disparan solas.', 'En el Laboratorio puedes probar cualquier nave y su habilidad.', 'El escudo de energía se regenera si pasas unos segundos sin recibir daño.', 'Completa los 3 desafíos diarios para mantener tu racha.'], tip = TIPS[Math.floor(now/7000) % TIPS.length];
       panel(lx, ty0, lw, Math.min(th, 120), 16, 'rgba(25,198,255,.35)'); label('CONSEJO', lx + 18, ty0 + 26, 'bold 11px system-ui', '#4fd8ff', 'left', 0);
       wrapText(tip, lw - 36, '14px system-ui').slice(0, 3).forEach((l, i) => label(l, lx + 18, ty0 + 52 + i*19, '14px system-ui', '#e6ebff', 'left', 0)); } }
   // ---- columna derecha ----
@@ -3144,7 +3063,7 @@ function accPage(cx, y, small){
   y += rows*rh + 12 + 14;
   label('Vista previa', cx, y + 4, 'bold 10px system-ui', UI.dimmer, 'center', 0);
   label('Así se verán los textos', cx, y + 28, 'bold 16px system-ui', UI.text, 'center', 0);
-  if (ACC.cb){ const px0 = cx - 60; ctx.strokeStyle = '#ffa31a'; ctx.lineWidth = 3; ctx.setLineDash([9, 7]); ctx.beginPath(); ctx.arc(px0 + 120, y + 70, 24, 0, 7); ctx.stroke(); ctx.setLineDash([]); drawTankIcon(px0 + 120, y + 70, 16, 'plaga', '#ff5f6d'); drawTankIcon(px0, y + 70, 16, 'base', '#19c6ff'); label('Tú', px0, y + 106, '11px system-ui', UI.dim, 'center', 0); label('Enemigo', px0 + 120, y + 106, '11px system-ui', UI.dim, 'center', 0); y += 100; }
+  if (ACC.cb){ const px0 = cx - 60; ctx.strokeStyle = '#ffa31a'; ctx.lineWidth = 3; ctx.setLineDash([9, 7]); ctx.beginPath(); ctx.arc(px0 + 120, y + 70, 24, 0, 7); ctx.stroke(); ctx.setLineDash([]); drawTankIcon(px0 + 120, y + 70, 16, 'rapaces', '#ff5f6d'); drawTankIcon(px0, y + 70, 16, 'base', '#19c6ff'); label('Tú', px0, y + 106, '11px system-ui', UI.dim, 'center', 0); label('Enemigo', px0 + 120, y + 106, '11px system-ui', UI.dim, 'center', 0); y += 100; }
   btn(cx - 100, Math.min(y + 60, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'ajustes'; }, {primary: false, font: 16, r: 14});
 }
 function controlsPage(cx, y, small){
@@ -3276,7 +3195,7 @@ function menuScreen2(cx, small){
   const compactH = H < 700;
   const tsize = small ? 36 : Math.min(compactH ? 52 : 70, W/9), ty = small ? 40 : compactH ? 62 : Math.max(80, H*.13);
   const tw = drawTitle(cx, ty, tsize, 'center');
-  if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'plaga', '#ff5f6d'); ctx.restore(); }
+  if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'rapaces', '#ff5f6d'); ctx.restore(); }
   let y = ty + (small ? 12 : compactH ? 16 : 24);
   if (menuPage === 'main'){
     btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); btn(10, 10, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 12, r: 10}); btn(76, 10, 86, 34, 'ONLINE', () => { menuPage = 'online'; }, {col: '#19a8e6', font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
