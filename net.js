@@ -21,15 +21,16 @@ NET.wsUrl = s => {
   return (location.protocol === 'https:' && !local ? 'wss://' : 'ws://') + s;
 };
 NET.nid = o => o.nid || (o.nid = 'n' + (++NET.nidC));
-NET.open = (onOpen) => {
-  NET.close(true); if (!NET.srv){ NET.srv = NET.defaultUrl(); NET._i = 1; } const url = NET.wsUrl(NET.srv); if (!url){ NET.msg = 'Escribe la dirección del servidor'; return; }
+NET.tries = 0;
+NET.open = (onOpen, keep) => {
+  if (keep){ NET.ws = null; NET.peers.clear(); } else { NET.close(true); NET.tries = 0; } if (!NET.srv){ NET.srv = NET.defaultUrl(); NET._i = 1; } const url = NET.wsUrl(NET.srv); if (!url){ NET.msg = 'Escribe la dirección del servidor'; return; }
   try { localStorage.setItem('ns_srv', NET.srv.trim()); } catch (e) {}
   NET.status = 'Conectando…'; NET.msg = '';
   let ws; try { ws = new WebSocket(url); } catch (e) { NET.msg = 'Dirección no válida'; NET.status = ''; return; }
   NET.ws = ws; const to = setTimeout(() => { if (ws.readyState !== 1){ try { ws.close(); } catch (e) {} NET.msg = 'No se pudo conectar'; NET.status = ''; } }, 7000);
   ws.onopen = () => { clearTimeout(to); onOpen(); };
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } NET.onMsg(m); };
-  ws.onclose = () => { clearTimeout(to); if (NET.ws === ws){ const was = NET.mode; NET.ws = null; if (was) NET.leave('Conexión perdida'); else if (NET.status){ NET.status = ''; if (!NET.msg) NET.msg = 'No se pudo conectar'; } } };
+  ws.onclose = () => { clearTimeout(to); if (NET.ws === ws){ const was = NET.mode; NET.ws = null; if (was === 'client' && NET.tries < 3 && NET.code){ NET.tries++; NET.status = 'Reconectando (' + NET.tries + '/3)…'; const code = NET.code; setTimeout(() => NET.open(() => NET.send({t: 'join', code, name: (playerName || 'Piloto').trim().slice(0, 14)}), true), 1500); } else if (was) NET.leave('Conexión perdida'); else if (NET.status){ NET.status = ''; if (!NET.msg) NET.msg = 'No se pudo conectar'; } } };
   ws.onerror = () => {};
 };
 NET.send = o => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); };
@@ -40,7 +41,7 @@ NET.createRoom = () => NET.open(() => NET.send({t: 'host'}));
 NET.joinRoom = () => { if (NET.codeIn.trim().length < 4){ NET.msg = 'Escribe el código de 4 letras'; return; } NET.open(() => NET.send({t: 'join', code: NET.codeIn.trim().toUpperCase(), name: (playerName || 'Piloto').trim().slice(0, 14)})); };
 NET.onMsg = m => {
   if (m.t === 'hosted'){ NET.code = m.code; NET.mode = 'host'; NET.status = ''; NET.myId = 'h'; player.nid = 'h'; NET.hostStart(); }
-  else if (m.t === 'joined'){ NET.myId = m.id; NET.code = m.code; NET.status = 'Esperando al anfitrión…'; }
+  else if (m.t === 'joined'){ NET.tries = 0; NET.myId = m.id; NET.code = m.code; NET.status = 'Esperando al anfitrión…'; }
   else if (m.t === 'err'){ NET.msg = m.msg; NET.status = ''; NET.close(true); }
   else if (m.t === 'closed'){ NET.leave('El anfitrión cerró la sala'); }
   else if (m.t === 'peer+'){ NET.addRemote(m.id, m.name); }
@@ -98,7 +99,7 @@ NET.frameHost = () => {
   NET.frame++; if (NET.frame % 3) return;
   if (state !== 'play' && state !== 'end') return;
   const tanks = [player, ...enemies.filter(e => !e.dummy)]; for (const t of tanks) NET.nid(t); for (const b of bosses) NET.nid(b);
-  const evs = NET.ev; NET.ev = [];
+  const evs = NET.ev; NET.ev = []; NET.shots = 0;
   for (const [id, p] of NET.peers){
     const me = p.e, c = {x: me.x, y: me.y};
     const near = a => NET.ser(a, c);
@@ -108,6 +109,8 @@ NET.frameHost = () => {
     if (NET.ws && NET.ws.readyState === 1) NET.ws.send('{"t":"to","id":"' + id + '","d":' + NET.json(msg) + '}');
   }
 };
+NET.shotEv = (t, c) => { if (NET.shots < 10){ NET.shots++; NET.ev.push({k: 'sh', x: t.x | 0, y: t.y | 0, w: weaponSfx(c)}); } };
+NET.shots = 0;
 NET.pushEv = e => { if (NET.mode === 'host') NET.ev.push(e); };
 // ---------- INVITADO ----------
 NET.onHostMsg = d => {
@@ -142,6 +145,7 @@ NET.applySnap = s => {
 };
 NET.playEv = e => {
   if (e.k === 'boom'){ boom(e.x, e.y, e.c, 30); ring(e.x, e.y, e.c, 130, 6); const d = Math.hypot(e.x - player.x, e.y - player.y); sfx('boom', Math.max(.1, 1 - d / 1200)); }
+  else if (e.k === 'sh'){ const d = Math.hypot(e.x - player.x, e.y - player.y); if (d < 1000) sfx(e.w, Math.max(0, 1 - d / 1000) * .5); }
   else if (e.k === 'feed'){ feed(e.s, !!e.m && e.m === NET.myId); }
   else if (e.k === 'pick'){ if (e.id === NET.myId) sfx('pickup'); }
 };
@@ -178,6 +182,7 @@ NET.tick = () => {
   if (NET.mode && (state === 'menu')){ NET.leave(''); }
 };
 NET.hud = () => {
+  if (NET.mode === 'client' && !NET.ws && NET.status) label(NET.status, W / 2, 60, 'bold 14px system-ui', '#ffd84a', 'center');
   if (!NET.mode) return;
   const txt = 'ONLINE · SALA ' + NET.code + (NET.mode === 'host' ? ' · ' + (NET.peers.size + 1) + ' jugadores' : ' · ' + (NET.ping | 0) + ' ms');
   ctx.save(); ctx.font = 'bold 12px system-ui'; const tw = ctx.measureText(txt).width + 20; ctx.restore();

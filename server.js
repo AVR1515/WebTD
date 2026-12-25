@@ -19,7 +19,9 @@ const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(
 let nid = 0;
 wss.on('connection', ws => {
   ws.alive = true; ws.on('pong', () => { ws.alive = true; });
+  ws.n = 0; const rl = setInterval(() => { ws.n = 0; }, 1000); ws.on('close', () => clearInterval(rl));
   ws.on('message', raw => {
+    if (++ws.n > 200) return;
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'host' && !ws.room){

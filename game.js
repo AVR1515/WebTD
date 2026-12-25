@@ -1,4 +1,5 @@
-// Neon Siege - v47: multijugador online (net.js + server.js; anfitrión autoritativo).
+// Neon Siege - v48: online pulido (sonidos ajenos, reconexión, límites).
+// v47: multijugador online (net.js + server.js; anfitrión autoritativo).
 // v46: idioma inglés (i18n_en.js) con selector Español/English.
 // v45: pantalla Datos y rendimiento (calidad gráfica auto/alta/baja, exportar e importar progreso).
 // v44: música por modo y por jefe, sonidos por tipo de arma, avisos con sonido (jefe cerca, vida baja, zona, habilidad lista).
@@ -1184,6 +1185,7 @@ function shoot(t){
   t.cd = d.reload * c.rl * (t.rapid > 0 ? .55 : 1); t.recoil = 8; if (t === player) run.shots = (run.shots || 0) + 1;
   { const dist = Math.hypot(t.x-player.x, t.y-player.y), v = t === player ? 1 : Math.max(0, 1 - dist/900) * .6;
     if (v > 0.02) sfx(weaponSfx(c), v);
+    if (NET.mode === 'host' && t !== player) NET.shotEv(t, c);
     if (t === player) addShake(c.big || c.dm > 2 ? 3 : 1);
     flashes.push({x: t.x + Math.cos(t.angle)*(t.r+30), y: t.y + Math.sin(t.angle)*(t.r+30), life: 1}); }
   let gunMode = false;
@@ -2846,7 +2848,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v47', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v48', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();

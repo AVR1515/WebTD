@@ -81,6 +81,7 @@ const EN_EXACT = {
 };
 // fragmentos: se aplican por sustitución en textos dinámicos (orden: más largos primero)
 const EN_FRAG = [
+['Reconectando (','Reconnecting ('],
 ['ONLINE · SALA ','ONLINE · ROOM '],[' jugadores',' players'],[' se unió',' joined'],[' salió',' left'],
 ['Personalizar · ','Customize · '],
 ['rueda: desplazar','wheel: scroll'],['T / Esc: cerrar','T / Esc: close'],
