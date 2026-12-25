@@ -1,4 +1,5 @@
-// Neon Siege - v27: hangar (pinturas, estelas, explosiones e insignias que se compran con créditos).
+// Neon Siege - v28: desafíos diarios con racha, 45 logros con recompensa en créditos.
+// v27: hangar (pinturas, estelas, explosiones e insignias que se compran con créditos).
 // v26: créditos, nivel de piloto y perfil guardado.
 // v21: naves espaciales (5 cascos: dardo, ala ancha, pesada, lanza, portanaves) y objetos nuevos (orbes, minas, asteroides, nodos).
 // v20: interfaz renovada (estilo videojuego moderno), ajustes con volumen, menú en 2 columnas con showcase, historial de bajas, pausa con reinicio.
@@ -83,13 +84,29 @@ const ACH = [
   {id: 'mapas', name: 'Explorador', desc: 'Juega en los 5 mapas.', prog: () => [Object.keys(lstats.maps || {}).length, 5]},
   {id: 'tutorial', name: 'Aprendiz', desc: 'Completa el tutorial.'},
 ];
+{ const C = (id, name, desc, get, tg, rew) => ACH.push({id, name, desc, prog: () => [Math.min(get(), tg), tg], rew});
+  C('kills50', 'Cazador', 'Elimina a 50 rivales.', () => lstats.kills || 0, 50, 40); C('kills250', 'Depredador', 'Elimina a 250 rivales.', () => lstats.kills || 0, 250, 90); C('kills1000', 'Azote del cosmos', 'Elimina a 1000 rivales.', () => lstats.kills || 0, 1000, 250);
+  C('shapes500', 'Minero', 'Destruye 500 objetos.', () => lstats.shapes || 0, 500, 70); C('bosses5', 'Aplastajefes', 'Derrota a 5 jefes.', () => lstats.bosses || 0, 5, 80); C('bosses25', 'Terror de capitales', 'Derrota a 25 jefes.', () => lstats.bosses || 0, 25, 250);
+  C('games10', 'Piloto de guardia', 'Completa 10 partidas.', () => lstats.games || 0, 10, 40); C('games50', 'Curtido', 'Completa 50 partidas.', () => lstats.games || 0, 50, 150); C('wins5', 'Ganador', 'Gana 5 partidas de modos con final.', () => lstats.wins || 0, 5, 90);
+  C('level20', 'Elite', 'Alcanza el nivel 20 en una partida.', () => lstats.maxlevel || 0, 20, 50); C('level30', 'Maestría total', 'Alcanza el nivel 30 en una partida.', () => lstats.maxlevel || 0, 30, 150);
+  C('score10k', 'Diez mil', 'Consigue 10000 puntos en una partida.', () => lstats.maxscore || 0, 10000, 70); C('score25k', 'Cuarto de millón', 'Consigue 25000 puntos en una partida.', () => lstats.maxscore || 0, 25000, 180);
+  C('play30', 'Aficionado', 'Juega 30 minutos en total.', () => Math.floor((lstats.playsec || 0)/60), 30, 50); C('play120', 'Adicto', 'Juega 2 horas en total.', () => Math.floor((lstats.playsec || 0)/60), 120, 150);
+  C('cred1000', 'Ahorrador', 'Gana 1000 créditos en total.', () => lstats.credits || 0, 1000, 60); C('cred5000', 'Magnate', 'Gana 5000 créditos en total.', () => lstats.credits || 0, 5000, 200);
+  C('bought3', 'Coleccionista', 'Compra 3 objetos del hangar.', () => lstats.bought || 0, 3, 50); C('bought10', 'Hangar lleno', 'Compra 10 objetos del hangar.', () => lstats.bought || 0, 10, 200);
+  C('pilot5', 'Piloto experto', 'Llega al nivel de piloto 5.', () => pilotLevel().n, 5, 80); C('pilot10', 'Piloto estrella', 'Llega al nivel de piloto 10.', () => pilotLevel().n, 10, 250);
+  C('daily1', 'Constante', 'Completa un desafío diario.', () => lstats.dailyDone || 0, 1, 40); C('daily10', 'Disciplinado', 'Completa 10 desafíos diarios.', () => lstats.dailyDone || 0, 10, 150); C('streak3', 'En racha', 'Completa los 3 desafíos 3 días seguidos.', () => lstats.streakMax || 0, 3, 120);
+  C('tamanos', 'Cartógrafo', 'Juega en los 4 tamaños de mapa.', () => Object.keys(lstats.sizes || {}).length, 4, 60);
+  ACH.push({id: 'completo', name: 'Todoterreno', desc: 'Gana los 3 modos con final.', rew: 150}, {id: 'dificil', name: 'Sin piedad', desc: 'Gana un modo con final en dificultad Difícil.', rew: 120}, {id: 'maestrowin', name: 'Mente maestra', desc: 'Gana un modo con final contra IA Maestro.', rew: 150});
+}
 function bump(k, n = 1){ lstats[k] = (lstats[k] || 0) + n; }
 function unlock(id){
   if (achDone[id] || (run.mode === 'tutorial' && id !== 'tutorial')) return;
-  achDone[id] = Date.now(); saveJ('ns_ach', achDone); achQueue.push(id); try { sfx('level', .7); } catch(e){}
+  achDone[id] = Date.now(); saveJ('ns_ach', achDone); achQueue.push(id); { const A = ACH.find(a => a.id === id); addCredits((A && A.rew) || 40); } try { sfx('level', .7); } catch(e){}
 }
 function achCheck(){
   if ((lstats.shapes || 0) >= 100) unlock('cazaformas'); if ((lstats.gold || 0) >= 10) unlock('oro');
+  for (const a of ACH) if (a.prog && !achDone[a.id]){ const p = a.prog(); if (p[0] >= p[1]) unlock(a.id); }
+  if (achDone.jefes && achDone.reloj && achDone.ultimo) unlock('completo');
   if ((lstats.kmaestro || 0) >= 5) unlock('maestro'); if (Object.keys(lstats.maps || {}).length >= 5) unlock('mapas');
   saveJ('ns_stats', lstats);
 }
@@ -140,6 +157,45 @@ function settle(){
   prof.cr += cr; prof.xp += xp; const after = pilotLevel().n;
   run.reward = {cr, xp, lvl: after > before ? after : 0}; bump('credits', cr); saveProf();
   if (run.reward.lvl){ sfx('level'); floatText(player.x, player.y - 70, '¡NIVEL DE PILOTO ' + after + '!', '#ffd84a', 22); }
+}
+// ---- v28: desafíos diarios ----
+const toastQ = [];
+const DAILY_POOL = [
+  {stat: 'kills', txt: n => 'Elimina a ' + n + ' rivales', n: [6, 12, 20], rew: [50, 90, 150]},
+  {stat: 'shapes', txt: n => 'Destruye ' + n + ' objetos', n: [40, 80, 140], rew: [40, 80, 130]},
+  {stat: 'bosses', txt: n => 'Derrota a ' + n + (n > 1 ? ' jefes' : ' jefe'), n: [1, 2, 3], rew: [70, 130, 200]},
+  {stat: 'score', max: 1, txt: n => 'Alcanza ' + n + ' puntos en una partida', n: [2500, 6000, 12000], rew: [50, 100, 170]},
+  {stat: 'time', txt: n => 'Juega ' + n + ' minutos', n: [4, 8, 14], rew: [40, 80, 140]},
+  {stat: 'wins', txt: n => 'Gana ' + n + (n > 1 ? ' partidas' : ' partida') + ' con final', n: [1, 2, 3], rew: [80, 140, 220]},
+  {stat: 'level', max: 1, txt: n => 'Alcanza el nivel ' + n + ' en una partida', n: [10, 16, 22], rew: [40, 80, 130]},
+  {stat: 'evos', txt: n => 'Evoluciona tu nave ' + n + ' veces', n: [2, 3, 5], rew: [40, 70, 120]},
+];
+const ymd = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function dailyEnsure(){
+  const today = ymd(); if (prof.daily && prof.daily.day === today) return prof.daily;
+  let a = 0; for (const ch of today) a = (a*31 + ch.charCodeAt(0)) >>> 0; const rnd = () => (a = (a*1664525 + 1013904223) >>> 0) / 4294967296;
+  const pool = DAILY_POOL.slice(); for (let i = pool.length - 1; i > 0; i--){ const j = Math.floor(rnd()*(i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const prev = prof.daily || {};
+  prof.daily = {day: today, streak: prev.streak || 0, last: prev.last || '', prog: {}, allDone: false, list: pool.slice(0, 3).map((q, i) => ({stat: q.stat, n: q.n[i], tgt: q.stat === 'time' ? q.n[i]*60 : q.n[i], rew: q.rew[i], txt: q.txt(q.n[i]), max: !!q.max, done: false}))};
+  saveProf(); return prof.daily;
+}
+function dstat(stat, n = 1, isMax){
+  if (run.mode === 'tutorial') return; const d = dailyEnsure();
+  d.prog[stat] = isMax ? Math.max(d.prog[stat] || 0, n) : (d.prog[stat] || 0) + n;
+  let ch = false;
+  for (const q of d.list){ if (q.done || q.stat !== stat || d.prog[stat] < q.tgt) continue; q.done = true; ch = true; addCredits(q.rew); bump('dailyDone'); toastQ.push({title: 'DESAFÍO DIARIO COMPLETADO', name: q.txt, desc: '+' + q.rew + ' créditos'}); try { sfx('level', .7); } catch(e){} }
+  if (ch && !d.allDone && d.list.every(q => q.done)){
+    d.allDone = true; const y = new Date(); y.setDate(y.getDate() - 1); d.streak = (d.last === ymd(y) ? d.streak : 0) + 1; d.last = d.day;
+    const bonus = 50*Math.min(d.streak, 6); addCredits(bonus); lstats.streakMax = Math.max(lstats.streakMax || 0, d.streak);
+    toastQ.push({title: '¡TODOS LOS DESAFÍOS! RACHA ' + d.streak, name: '+' + bonus + ' créditos de bonificación', desc: 'Vuelve mañana para mantener la racha'});
+  }
+  if (ch){ saveProf(); achCheck(); }
+}
+function secTick(){
+  if (run.mode === 'tutorial') return;
+  bump('playsec'); dstat('time', 1); dstat('score', player.score, true); dstat('level', player.level, true);
+  lstats.maxlevel = Math.max(lstats.maxlevel || 0, player.level); lstats.maxscore = Math.max(lstats.maxscore || 0, player.score);
+  if (player.time % 600 === 0) achCheck();
 }
 const JEFES_ORDER = ['espectro', 'matriarca', 'coloso', 'faro', 'abismo'];
 let modeId = (() => { try { const m = localStorage.getItem('ns_mode'); return MODES[m] ? m : 'infinito'; } catch(e){ return 'infinito'; } })();
@@ -242,7 +298,7 @@ function startGame(mode = modeId){
   if (state === 'play' || state === 'paused') settle();
   killFeed.length = 0; respawn(); for (const a of [bullets, bosses, drones, pickups, arcs, meteors, scorches, enemies, enemyRespawns, texts, rings, flashes, particles, debris]) a.length = 0;
   run = {mode, t: 0, tutStep: 0, moved: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null};
-  lstats.maps = lstats.maps || {}; if (mode !== 'tutorial'){ lstats.maps[mapId] = 1; achCheck(); }
+  lstats.maps = lstats.maps || {}; lstats.sizes = lstats.sizes || {}; if (mode !== 'tutorial'){ lstats.maps[mapId] = 1; lstats.sizes[sizeId] = 1; achCheck(); }
   if (mode === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
   if (mode === 'jefes') boostPlayer(7);
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
@@ -275,7 +331,7 @@ function pickClass(i){
   player.hp += Math.max(0, derived(player).maxHp - before);
   sfx('evolve'); ring(player.x, player.y, ['#19c6ff', '#b58bff', '#ffd84a'][depth] || '#fff', 140 + depth*40, 6 + depth*2);
   if (depth === 2){ addShake(10); ring(player.x, player.y, '#ff8fe0', 260, 10); }
-  unlock('evo'); if (depth >= 2) unlock('tier3'); saveJ('ns_stats', lstats);
+  unlock('evo'); if (depth >= 2) unlock('tier3'); dstat('evos'); saveJ('ns_stats', lstats);
 }
 addEventListener('keydown', e => {
   if (state === 'menu'){
@@ -287,7 +343,7 @@ addEventListener('keydown', e => {
       else if (e.key === 'ArrowRight') setMode(cyc(MODE_IDS, modeId, 1));
       else if (e.key === 'Backspace'){ playerName = playerName.slice(0, -1); }
       else if (e.key.length === 1 && /[\p{L}\p{N} _-]/u.test(e.key) && playerName.length < 12){ playerName += e.key; }
-    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar'){
+    } else if (menuPage === 'ajustes' || menuPage === 'logros' || menuPage === 'hangar' || menuPage === 'desafios'){
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
     } else {
       if (e.key === 'Escape' || e.key === 'Backspace') menuPage = 'main';
@@ -862,7 +918,7 @@ function killTank(t, killer){
   if (run.mode !== 'tutorial') feed(killer && killer !== t ? (killer.name || '?') + ' eliminó a ' + t.name : t.name + ' cayó', killer === player || t === player);
   boom(t.x, t.y, t.color, 30); wreck(t.x, t.y, t.color, 12, t.r*.5); if (killer === player || t === player) fxBurst(t.x, t.y, t.color); ring(t.x, t.y, t.color, 130, 6); sfx('boom', t === player ? 1 : .7); addShake(t === player ? 20 : 8);
   if (killer) gainXp(killer, 30 + t.level * 20);
-  if (killer === player){ player.kills++; unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
+  if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y);
   enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo') enemyRespawns.push(90);
@@ -1071,7 +1127,7 @@ function killBoss(B, killer){
   for (let i = 0; i < 4; i++) dropPickup(B.x, B.y);
   boom(B.x, B.y, B.color, 80); boom(B.x, B.y, '#ffd84a', 50); wreck(B.x, B.y, B.color, 40, B.r*.22, 1.5); if (killer === player) fxBurst(B.x, B.y, B.color);
   if (killer && killer.xp !== undefined) gainXp(killer, B.reward || 1800);
-  if (killer === player){ run.bossKills = (run.bossKills || 0) + 1; unlock('jefe'); player.kills++; floatText(B.x, B.y - 80, '¡' + B.name + ' DERROTADO!', '#ffd84a', 24); }
+  if (killer === player){ run.bossKills = (run.bossKills || 0) + 1; if (run.mode !== 'tutorial'){ bump('bosses'); dstat('bosses'); } unlock('jefe'); player.kills++; floatText(B.x, B.y - 80, '¡' + B.name + ' DERROTADO!', '#ffd84a', 24); }
   bosses.splice(bosses.indexOf(B), 1); bossTimer = 60*45; if (run.mode === 'jefes'){ run.bossesDone++; run.bossCd = 60*10; }
 }
 function stepFx(){
@@ -1144,7 +1200,7 @@ function finishRun(win){
     const nb = botTarget(); stars = win ? 1 + (pl.kills >= nb*.4 ? 1 : 0) + (secs < 200 ? 1 : 0) : 0; title = win ? '¡ÚLTIMO EN PIE!' : 'ELIMINADO'; sub = win ? 'Eres el único superviviente' : 'Quedaban ' + enemies.length + ' rivales';
     if (win && (!records.ultimo || run.t < records.ultimo)){ records.ultimo = run.t; isNew = true; }
   }
-  if (win){ if (m === 'jefes') unlock('jefes'); if (m === 'reloj') unlock('reloj'); if (m === 'ultimo') unlock('ultimo'); } if (stars >= 3) unlock('tres');
+  if (win){ if (m === 'jefes') unlock('jefes'); if (m === 'reloj') unlock('reloj'); if (m === 'ultimo') unlock('ultimo'); } if (stars >= 3) unlock('tres'); if (win && m !== 'tutorial'){ bump('wins'); dstat('wins'); if (diffId === 'dificil') unlock('dificil'); if (aiId === 'maestro') unlock('maestrowin'); }
   run.stars = stars; run.win = win; settle(); bump('games'); achCheck(); saveRecords(); run.result = {win, title, sub, stars, isNew, score: pl.score, kills: pl.kills, level: pl.level, time: run.t};
   state = 'end'; run.endT = performance.now(); sfx(win ? 'level' : 'boom'); if (win) ring(pl.x, pl.y, '#ffd84a', 260, 8);
 }
@@ -1210,7 +1266,7 @@ function update(){
   if (state !== 'play') return;
   _targetCache.clear();
   stepFx();
-  if (!player.dead){ player.time++; if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
+  if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
   if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
   updateEvents();
   trailStep();
@@ -1299,7 +1355,7 @@ function update(){
     }
   }
   for (let i = shapes.length-1; i >= 0; i--){
-    if (shapes[i].hp <= 0){ const ds = shapes[i]; sfx('pop'); ring(ds.x, ds.y, ds.color, 40, 3); wreck(ds.x, ds.y, ds.crasher ? '#ff4f6a' : ds.color, ds.crasher ? 5 : 4, Math.max(4, ds.r*.3), .6); if (ds.last) gainXp(ds.last, ds.score); if (ds.last === player){ run.shapesKilled = (run.shapesKilled || 0) + 1; if (run.mode !== 'tutorial'){ bump('shapes'); if (ds.gold) bump('gold'); achCheck(); } } boom(ds.x, ds.y, ds.color, 12); if (!ds.crasher && Math.random() < (ds.sides >= 5 ? .35 : .07)) dropPickup(ds.x, ds.y); shapes.splice(i,1); if (!ds.crasher && !ds.gold) spawnShape(); }
+    if (shapes[i].hp <= 0){ const ds = shapes[i]; sfx('pop'); ring(ds.x, ds.y, ds.color, 40, 3); wreck(ds.x, ds.y, ds.crasher ? '#ff4f6a' : ds.color, ds.crasher ? 5 : 4, Math.max(4, ds.r*.3), .6); if (ds.last) gainXp(ds.last, ds.score); if (ds.last === player){ run.shapesKilled = (run.shapesKilled || 0) + 1; if (run.mode !== 'tutorial'){ bump('shapes'); dstat('shapes'); if (ds.gold) bump('gold'); achCheck(); } } boom(ds.x, ds.y, ds.color, 12); if (!ds.crasher && Math.random() < (ds.sides >= 5 ? .35 : .07)) dropPickup(ds.x, ds.y); shapes.splice(i,1); if (!ds.crasher && !ds.gold) spawnShape(); }
   }
   sweepFx();
 }
@@ -2139,7 +2195,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v27', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v28', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2161,13 +2217,14 @@ function rewardLine(cx, y, size){
 }
 function drawToast(){
   const now = performance.now();
-  if (!achCur && achQueue.length) achCur = {id: achQueue.shift(), t0: now};
+  if (!achCur && (achQueue.length || toastQ.length)) achCur = achQueue.length ? {id: achQueue.shift(), t0: now} : {obj: toastQ.shift(), t0: now};
   if (!achCur) return;
-  const el = now - achCur.t0, A = ACH.find(a => a.id === achCur.id); if (!A || el > 4000){ achCur = null; return; }
-  const k = Math.min(1, el/300, (4000 - el)/300), w = Math.min(340, W - 24), h = 56, x = W/2 - w/2, y = -h + (h + 86)*(1 - Math.pow(1 - k, 3));
-  ctx.save(); ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 20; panel(x, y, w, h, 14, 'rgba(255,216,74,.85)'); ctx.restore();
-  ctx.save(); ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 12; starPath(x + 30, y + h/2 + 1, 15, 7); ctx.fillStyle = '#ffd84a'; ctx.fill(); ctx.restore();
-  label('LOGRO DESBLOQUEADO', x + 56, y + 20, 'bold 10px system-ui', '#ffd84a', 'left', 0); label(A.name, x + 56, y + 38, 'bold 15px system-ui', '#fff', 'left', 0); label(A.desc, x + 56, y + 51, '10px system-ui', '#b4bfd6', 'left', 0);
+  const el = now - achCur.t0, A = achCur.obj || ACH.find(a => a.id === achCur.id); if (!A || el > 4000){ achCur = null; return; }
+  const k = Math.min(1, el/300, (4000 - el)/300), w = Math.min(360, W - 24), h = 56, x = W/2 - w/2, y = -h + (h + 86)*(1 - Math.pow(1 - k, 3)), isA = !achCur.obj, col = isA ? '#ffd84a' : '#7dff9a';
+  ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 20; panel(x, y, w, h, 14, isA ? 'rgba(255,216,74,.85)' : 'rgba(125,255,154,.8)'); ctx.restore();
+  ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 12; if (isA){ starPath(x + 30, y + h/2 + 1, 15, 7); ctx.fillStyle = col; ctx.fill(); } else { coin(x + 30, y + h/2, 14); } ctx.restore();
+  label(isA ? 'LOGRO DESBLOQUEADO' : A.title, x + 56, y + 20, 'bold 10px system-ui', col, 'left', 0); label(A.name, x + 56, y + 38, 'bold 15px system-ui', '#fff', 'left', 0); label(A.desc, x + 56, y + 51, '10px system-ui', '#b4bfd6', 'left', 0);
+  if (isA){ coin(x + w - 50, y + 16, 6); label('+' + (A.rew || 40), x + w - 40, y + 20, 'bold 12px system-ui', '#ffe27a', 'left', 0); }
 }
 function achievementsPage(cx, y, small){
   const n = Object.keys(achDone).length; label('LOGROS · ' + n + '/' + ACH.length, cx, y + (small ? 8 : 14), 'bold ' + (small ? 13 : 15) + 'px system-ui', '#ffd84a', 'center', 0); y += small ? 18 : 30;
@@ -2179,6 +2236,7 @@ function achievementsPage(cx, y, small){
     panel(x, yy, rw, rowH - 6, 12, done ? 'rgba(255,216,74,.55)' : undefined);
     ctx.save(); if (done){ ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 10; } starPath(x + 26, yy + (rowH - 6)/2 + 1, 14, 6.5); ctx.fillStyle = done ? '#ffd84a' : 'rgba(255,255,255,.1)'; ctx.fill(); ctx.strokeStyle = done ? '#fff3b0' : 'rgba(170,188,224,.3)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
     label(a.name, x + 52, yy + 20, 'bold 14px system-ui', done ? '#fff' : '#d0d8ea', 'left', 0); label(a.desc, x + 52, yy + 36, '11px system-ui', done ? '#b4bfd6' : '#76839d', 'left', 0);
+    coin(x + rw - 44, yy + 40, 5); label('+' + (a.rew || 40), x + rw - 36, yy + 44, 'bold 11px system-ui', done ? '#76839d' : '#ffe27a', 'left', 0);
     if (pr){ label(pr[0] + '/' + pr[1], x + rw - 12, yy + 20, 'bold 11px system-ui', '#a0adc6', 'right', 0); bar(x + rw - 82, yy + 28, 70, 5, pr[0]/pr[1], '#ffd84a', '#ff9f1c'); }
   });
   const by = H - 54 - (small ? -6 : 0);
@@ -2279,11 +2337,13 @@ function menuWide(){
   let y = Math.max(22, H*.05);
   nameField(rx, y, rw - 108, 48); btn(rx + rw - 100, y, 100, 48, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 13, r: 12}); y += 48 + 22;
   label('MODO DE JUEGO', rx + 2, y, 'bold 11px system-ui', UI.dimmer, 'left', 0); y += 10;
-  const rh = Math.max(54, Math.min(76, (H - y - 214)/4 - 8));
+  const rh = Math.max(54, Math.min(76, (H - y - 268)/4 - 8));
   MODE_IDS.forEach(id => { modeRow(id, rx, y, rw, rh); y += rh + 8; });
   btn(rx, y, rw, 42, 'Personalizar · ' + MAP.name + ' · ' + SIZES[sizeId].name + ' · ' + DIFFS[diffId].name + ' · IA ' + AIS[aiId].name + '  ›', () => { menuPage = 'setup'; }, {primary: false, font: 12, r: 12}); y += 42 + 12;
   btn(rx, y, rw, 64, 'JUGAR', () => startGame(), {font: 28, r: 16, pulse: true}); y += 64 + 12;
-  const b3 = (rw - 20)/3; btn(rx, y, b3, 42, tutDone ? 'TUTORIAL' : 'TUTORIAL ★', startTutorial, {col: UI.gold, primary: !tutDone, font: 13, r: 12}); btn(rx + b3 + 10, y, b3, 42, 'LOGROS', () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 13, r: 12}); btn(rx + 2*b3 + 20, y, b3, 42, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 13, r: 12, col: UI.gold});
+  const dd = dailyEnsure(), dn = dd.list.filter(q => q.done).length, b2 = (rw - 10)/2;
+  btn(rx, y, b2, 42, 'DESAFÍOS ' + dn + '/3' + (dn < 3 ? ' •' : ''), () => { menuPage = 'desafios'; }, {col: dn < 3 ? '#3b82f6' : '#35435f', font: 13, r: 12}); btn(rx + b2 + 10, y, b2, 42, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {col: UI.gold, font: 13, r: 12}); y += 42 + 10;
+  btn(rx, y, b2, 42, tutDone ? 'TUTORIAL' : 'TUTORIAL ★', startTutorial, {col: UI.green, primary: !tutDone, font: 13, r: 12}); btn(rx + b2 + 10, y, b2, 42, 'LOGROS ' + Object.keys(achDone).length + '/' + ACH.length, () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 13, r: 12});
 }
 function cosmThumb(kind, it, x, y, w, h){
   const cx = x + w/2, cy = y + h*.38;
@@ -2320,6 +2380,25 @@ function hangarPageUI(cx, y, small){
   if (pages > 1){ btn(cx - 50, by, 44, 42, '◀', () => { hangarPage = (hangarPage + pages - 1) % pages; }, {primary: false, font: 15, r: 12}); label((hangarPage + 1) + '/' + pages, cx + 22, by + 27, 'bold 14px system-ui', '#e3e9f6', 'center', 0); btn(cx + 50, by, 44, 42, '▶', () => { hangarPage = (hangarPage + 1) % pages; }, {primary: false, font: 15, r: 12}); }
   if (hangarMsg && performance.now() - hangarMsg.t < 2200) label(hangarMsg.txt, cx, by - 8, 'bold 14px system-ui', hangarMsg.bad ? UI.red : UI.green, 'center', 3);
 }
+function dailyPageUI(cx, y, small){
+  const d = dailyEnsure(), done = d.list.filter(q => q.done).length;
+  label('DESAFÍOS DIARIOS', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 20 : 30;
+  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), ms = end - now, hh = Math.floor(ms/3600000), mm = Math.floor(ms/60000) % 60;
+  label('Racha: ' + (d.last === ymd() || (() => { const t = new Date(); t.setDate(t.getDate() - 1); return d.last === ymd(t); })() ? d.streak : 0) + ' días   ·   Se renueva en ' + hh + ' h ' + mm + ' min', cx, y + 8, '12px system-ui', UI.dim, 'center', 0); y += small ? 18 : 26;
+  const w = Math.min(W - 24, 460), x0 = cx - w/2, rh = small ? 54 : 74;
+  d.list.forEach((q, i) => {
+    const yy = y + i*(rh + 8), val = Math.min(d.prog[q.stat] || 0, q.tgt), shown = q.stat === 'time' ? Math.floor(val/60) + '/' + (q.tgt/60) + ' min' : val + '/' + q.tgt;
+    panel(x0, yy, w, rh, 14, q.done ? 'rgba(62,209,107,.8)' : undefined);
+    ctx.beginPath(); ctx.arc(x0 + 28, yy + rh/2, 15, 0, 7); ctx.fillStyle = q.done ? UI.green : '#2b3752'; ctx.fill();
+    if (q.done){ ctx.strokeStyle = '#06210f'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0 + 21, yy + rh/2); ctx.lineTo(x0 + 26, yy + rh/2 + 6); ctx.lineTo(x0 + 36, yy + rh/2 - 6); ctx.stroke(); } else label(i + 1, x0 + 28, yy + rh/2 + 5, 'bold 14px system-ui', UI.dim, 'center', 0);
+    label(q.txt, x0 + 56, yy + (small ? 22 : 28), 'bold ' + (small ? 13 : 15) + 'px system-ui', q.done ? UI.dim : '#fff', 'left', 0);
+    bar(x0 + 56, yy + rh - (small ? 18 : 24), w - 150, 7, val/q.tgt, '#3ed16b', '#7dff9a'); label(shown, x0 + 56 + w - 150 + 8, yy + rh - (small ? 11 : 17), 'bold 11px system-ui', UI.dim, 'left', 0);
+    coin(x0 + w - 56, yy + (small ? 20 : 26), 8); label('+' + q.rew, x0 + w - 44, yy + (small ? 25 : 31), 'bold 14px system-ui', '#ffe27a', 'left', 0);
+  });
+  y += 3*(rh + 8) + 4;
+  label(done === 3 ? '¡Completados! Bonificación de racha cobrada.' : 'Completa los 3 para ganar +' + 50*Math.min((d.streak || 0) + 1, 6) + ' créditos de racha', cx, y + 10, '12px system-ui', done === 3 ? UI.green : UI.gold, 'center', 0);
+  btn(cx - 100, Math.min(H - 62, y + 26), 200, 46, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 16, r: 14});
+}
 function volBlocks(x, y, w){
   const n = 10, bw = (w - (n - 1)*4)/n;
   for (let i = 0; i < n; i++){ const bx = x + i*(bw + 4), hh = 10 + i*2.4, on = volume*10 > i + .01 && !muted; rr(bx, y + 28 - hh, bw, hh, 3); ctx.fillStyle = on ? UI.gold : '#2b3752'; ctx.fill(); uiButtons.push({x: bx, y: y - 4, w: bw + 4, h: 36, fn: () => setVolume((i + 1)/10)}); }
@@ -2347,7 +2426,7 @@ function menuScreen(cx, small){
   if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'plaga', '#ff5f6d'); ctx.restore(); }
   let y = ty + (small ? 12 : compactH ? 16 : 24);
   if (menuPage === 'main'){
-    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
+    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
@@ -2359,11 +2438,12 @@ function menuScreen(cx, small){
     const bh = small ? 46 : 58, jw = small ? 200 : 260, nA = Object.keys(achDone).length, tcol = {col: UI.gold, primary: !tutDone, font: small ? 12 : 13, r: 10};
     btn(cx - jw/2, y, jw, bh, 'JUGAR', () => startGame(), {font: small ? 20 : 24, r: 16, pulse: true});
     if (small && W >= 460){ btn(cx - jw/2 - 112, y + (bh - 36)/2, 104, 36, 'Tutorial', startTutorial, tcol); btn(cx + jw/2 + 8, y + (bh - 36)/2, 104, 36, 'Logros ' + nA + '/' + ACH.length, () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 12, r: 10}); y += bh + 14; }
-    else { y += bh + 10; const bw3 = Math.min(138, (W - 36)/3); btn(cx - bw3*1.5 - 6, y, bw3, 36, tutDone ? 'Tutorial' : 'Tutorial ★', startTutorial, tcol); btn(cx - bw3/2, y, bw3, 36, 'Logros ' + nA + '/' + ACH.length, () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 12, r: 10}); btn(cx + bw3/2 + 6, y, bw3, 36, 'Hangar', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 13, r: 10, col: UI.gold}); y += 36 + 12; }
+    else { y += bh + 10; const bw4 = Math.min(112, (W - 40)/4), tot = bw4*4 + 18, bx = cx - tot/2, dn = dailyEnsure().list.filter(q => q.done).length; btn(bx, y, bw4, 36, tutDone ? 'Tutorial' : 'Tutorial ★', startTutorial, tcol); btn(bx + bw4 + 6, y, bw4, 36, 'Logros', () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 12, r: 10}); btn(bx + 2*(bw4 + 6), y, bw4, 36, 'Diarios ' + dn + '/3', () => { menuPage = 'desafios'; }, {primary: dn < 3, col: '#3b82f6', font: 12, r: 10}); btn(bx + 3*(bw4 + 6), y, bw4, 36, 'Hangar', () => { menuPage = 'hangar'; hangarMsg = null; }, {col: UI.gold, font: 12, r: 10}); y += 36 + 12; }
     return;
   }
   if (menuPage === 'ajustes'){ settingsPage(cx, y, small); return; }
   if (menuPage === 'hangar'){ hangarPageUI(cx, y, small); return; }
+  if (menuPage === 'desafios'){ dailyPageUI(cx, y, small); return; }
   if (menuPage === 'logros'){ achievementsPage(cx, y, small); return; }
   // ---- página de personalización ----
   label('PERSONALIZAR PARTIDA', cx, y + (small ? 8 : 14), 'bold ' + (small ? 13 : 15) + 'px system-ui', UI.text, 'center', 0); y += small ? 18 : 30;

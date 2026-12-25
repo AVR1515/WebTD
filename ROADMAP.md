@@ -1,15 +1,15 @@
 # Neon Siege — Plan por fases
 
-Estado actual: v22 (naves, 52 clases, 14 cascos, 4 modos, 4 tamaños de mapa, logros, tutorial, ajustes).
+Estado actual: v28 (Fases 1 y 2 completas: naves, jefes capitales, créditos, hangar, desafíos diarios, 45 logros).
 Regla de trabajo: cada fase = una o más versiones, cada una subida a `main` con capturas de progreso.
 
-## Fase 1 — Coherencia visual (v23–v25)
+## Fase 1 — Coherencia visual (v23–v25) ✅ HECHA
 - v23 Jefes como naves capitales (5 diseños, piezas destruibles, fases de ataque visibles).
 - v24 Enemigos menores como cazas (aplastadores, drones) y explosiones con restos del casco.
 - v25 Fondo espacial en capas (nebulosas, planetas lejanos, paralaje) y estelas/motores por rama del árbol.
 Criterio de cierre: no queda ningún elemento con el diseño antiguo; 60 FPS estables.
 
-## Fase 2 — Progresión y recompensas (v26–v28)
+## Fase 2 — Progresión y recompensas (v26–v28) ✅ HECHA
 - v26 Créditos al final de cada partida + nivel de piloto.
 - v27 Tienda y hangar: skins (pintura), estelas, efectos de explosión, insignias.
 - v28 Desafíos diarios + ampliar logros de 17 a ~40 con recompensas.
