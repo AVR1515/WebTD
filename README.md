@@ -32,3 +32,6 @@ El servidor es un único proceso Node (`server.js`) que sirve el juego y las sal
 
 ### Equipos online (v56)
 Al crear una sala se puede elegir *Equipos*: azul contra rojo, los jugadores humanos sustituyen a bots de su equipo, reaparecen en su base y la partida termina para todos cuando un equipo llega a la meta de bajas.
+
+### Interfaz (v59)
+Rediseño total: paneles y botones angulares con neón y escaneo, tipografías Rajdhani (interfaz) y Orbitron (título) incluidas en `fonts/` para funcionar sin conexión, fondo espacial animado (nebulosas, estrellas con paralaje, planeta, rejilla de horizonte, estrellas fugaces), transiciones de página y sonidos de interfaz.
