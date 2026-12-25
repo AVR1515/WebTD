@@ -1,4 +1,5 @@
-// Neon Siege - v18: modos de juego (Infinito, Contrarreloj, Cacería de jefes, Último en pie), tamaño de mapa, menú en 2 páginas y diseños nuevos de tanques/formas.
+// Neon Siege - v19: logros (16) con estadísticas y avisos, y tutorial interactivo de 7 pasos.
+// v18: modos de juego (Infinito, Contrarreloj, Cacería de jefes, Último en pie), tamaño de mapa, menú en 2 páginas y diseños nuevos de tanques/formas.
 // v17: IA rival con 4 perfiles (Novato, Estándar, Veterano, Maestro).
 // v16: gráficos (fondo con capas, tanques con volumen, formas biseladas, chispas aditivas, estelas).
 // v15: menú y pausa renovados.
@@ -52,18 +53,54 @@ const MODES = {
   jefes:    {name: 'Cacería de jefes', col: '#ff5f6d', desc: 'Derrota a los 5 jefes, uno tras otro.'},
   ultimo:   {name: 'Último en pie', col: '#b58bff', desc: 'La zona se cierra. Elimina a todos los rivales.'},
 };
-const MODE_IDS = Object.keys(MODES);
+MODES.tutorial = {name: 'Tutorial', col: '#7dff9a', desc: ''};
+const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo'];
+// ---- v19: estadísticas y logros ----
+const loadJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(e){ return {}; } };
+const saveJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
+let lstats = loadJ('ns_stats'), achDone = loadJ('ns_ach'), tutDone = (() => { try { return localStorage.getItem('ns_tut') === '1'; } catch(e){ return false; } })();
+const achQueue = []; let achCur = null;
+const ACH = [
+  {id: 'primera', name: 'Primera sangre', desc: 'Elimina a un rival.'},
+  {id: 'cazaformas', name: 'Cazaformas', desc: 'Destruye 100 formas.', prog: () => [lstats.shapes || 0, 100]},
+  {id: 'oro', name: 'Fiebre del oro', desc: 'Destruye 10 formas doradas.', prog: () => [lstats.gold || 0, 10]},
+  {id: 'nivel10', name: 'Veterano', desc: 'Alcanza el nivel 10.'},
+  {id: 'nivel25', name: 'Leyenda', desc: 'Alcanza el nivel 25.'},
+  {id: 'evo', name: 'Evolución', desc: 'Elige tu primera clase.'},
+  {id: 'tier3', name: 'Forma final', desc: 'Llega a una clase de 4.º nivel.'},
+  {id: 'habilidad', name: 'Explosivo', desc: 'Usa una habilidad.'},
+  {id: 'evento', name: 'Superviviente', desc: 'Supera un evento.'},
+  {id: 'jefe', name: 'Matajefes', desc: 'Derrota a un jefe.'},
+  {id: 'jefes', name: 'Cazador de jefes', desc: 'Gana el modo Cacería de jefes.'},
+  {id: 'reloj', name: 'A tiempo', desc: 'Aguanta los 5 minutos de Contrarreloj.'},
+  {id: 'ultimo', name: 'Último en pie', desc: 'Gana el modo Último en pie.'},
+  {id: 'tres', name: 'Perfecto', desc: 'Consigue 3 estrellas en un modo.'},
+  {id: 'maestro', name: 'Domador de IA', desc: 'Elimina a 5 rivales Maestro.', prog: () => [lstats.kmaestro || 0, 5]},
+  {id: 'mapas', name: 'Explorador', desc: 'Juega en los 5 mapas.', prog: () => [Object.keys(lstats.maps || {}).length, 5]},
+  {id: 'tutorial', name: 'Aprendiz', desc: 'Completa el tutorial.'},
+];
+function bump(k, n = 1){ lstats[k] = (lstats[k] || 0) + n; }
+function unlock(id){
+  if (achDone[id] || (run.mode === 'tutorial' && id !== 'tutorial')) return;
+  achDone[id] = Date.now(); saveJ('ns_ach', achDone); achQueue.push(id); try { sfx('level', .7); } catch(e){}
+}
+function achCheck(){
+  if ((lstats.shapes || 0) >= 100) unlock('cazaformas'); if ((lstats.gold || 0) >= 10) unlock('oro');
+  if ((lstats.kmaestro || 0) >= 5) unlock('maestro'); if (Object.keys(lstats.maps || {}).length >= 5) unlock('mapas');
+  saveJ('ns_stats', lstats);
+}
 const JEFES_ORDER = ['espectro', 'matriarca', 'coloso', 'faro', 'abismo'];
 let modeId = (() => { try { const m = localStorage.getItem('ns_mode'); return MODES[m] ? m : 'infinito'; } catch(e){ return 'infinito'; } })();
 let records = (() => { try { return JSON.parse(localStorage.getItem('ns_rec') || '{}') || {}; } catch(e){ return {}; } })();
 function saveRecords(){ try { localStorage.setItem('ns_rec', JSON.stringify(records)); } catch(e){} }
 function setMode(id){ modeId = id; try { localStorage.setItem('ns_mode', id); } catch(e){} }
 let run = {mode: 'infinito', t: 0, over: false};
+let achPage = 0;
 let menuPage = 'main';
 const shapeTarget = () => Math.round(90 * (WORLD/3000) ** 2);
 const botTarget = () => {
   const n = Math.round(DIFFS[diffId].bots * SIZES[sizeId].bots);
-  return run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
+  return run.mode === 'tutorial' ? 0 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
 };
 function setSize(id){ sizeId = id; WORLD = SIZES[id].w; try { localStorage.setItem('ns_size', id); } catch(e){} rebuildWorld(); }
 let diffId = (() => { try { const d = localStorage.getItem('ns_diff'); return DIFFS[d] ? d : 'normal'; } catch(e){ return 'normal'; } })();
@@ -145,28 +182,31 @@ function bulletHitObstacle(b){
   }
 }
 function boostPlayer(n){ for (let i = 0; i < n; i++) gainXp(player, xpNeed(player.level)); }
-function startGame(){
+function startGame(mode = modeId){
+  if (typeof mode !== 'string') mode = modeId;
   if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){}
   respawn(); for (const a of [bullets, bosses, drones, pickups, arcs, meteors, scorches, enemies, enemyRespawns, texts, rings, flashes, particles]) a.length = 0;
-  run = {mode: modeId, t: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null};
-  if (modeId === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
-  if (modeId === 'jefes') boostPlayer(7);
+  run = {mode, t: 0, tutStep: 0, moved: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null};
+  lstats.maps = lstats.maps || {}; if (mode !== 'tutorial'){ lstats.maps[mapId] = 1; achCheck(); }
+  if (mode === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
+  if (mode === 'jefes') boostPlayer(7);
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
   relocateAll(); while (enemies.length < botTarget()) spawnEnemy();
   state = 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
 }
+function startTutorial(){ startGame('tutorial'); }
 function rebuildWorld(){ buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape(); }
 function relocateAll(){
   player.x = WORLD/2; player.y = WORLD/2; player.vx = player.vy = 0;
 }
 function togglePause(){ if (state === 'play') state = 'paused'; else if (state === 'paused') state = 'play'; }
 let treeCenter = false;
-function toggleTree(){ if (state === 'play'){ state = 'tree'; treeCenter = true; } else if (state === 'tree') state = 'play'; }
+function toggleTree(){ if (state === 'play'){ state = 'tree'; treeCenter = true; run.tree = 1; } else if (state === 'tree') state = 'play'; }
 const keys = {};
 function doUpgrade(i){
   if (player.dead || player.points <= 0) return;
   const k = STATS[i].k;
-  if (player.up[k] < 7){ player.up[k]++; player.points--; sfx('upgrade'); }
+  if (player.up[k] < 7){ player.up[k]++; player.points--; sfx('upgrade'); run.upg = (run.upg || 0) + 1; }
 }
 function pendingClasses(){
   if (player.dead) return null;
@@ -180,6 +220,7 @@ function pickClass(i){
   player.hp += Math.max(0, derived(player).maxHp - before);
   sfx('evolve'); ring(player.x, player.y, ['#19c6ff', '#b58bff', '#ffd84a'][depth] || '#fff', 140 + depth*40, 6 + depth*2);
   if (depth === 2){ addShake(10); ring(player.x, player.y, '#ff8fe0', 260, 10); }
+  unlock('evo'); if (depth >= 2) unlock('tier3'); saveJ('ns_stats', lstats);
 }
 addEventListener('keydown', e => {
   if (state === 'menu'){
@@ -203,7 +244,7 @@ addEventListener('keydown', e => {
     }
     return;
   }
-  if (state === 'end'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') startGame(); else if (e.key === 'Escape' || k === 'q') goMenu(); return; }
+  if (state === 'end'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') startGame(run.mode === 'tutorial' ? modeId : run.mode); else if (e.key === 'Escape' || k === 'q') goMenu(); return; }
   if (e.key.toLowerCase() === 't'){ toggleTree(); return; }
   if (state === 'tree'){ if (e.key === 'Escape' || e.key === 'Enter') toggleTree(); return; }
   if (e.key === 'Escape' || e.key.toLowerCase() === 'p'){ togglePause(); return; }
@@ -456,7 +497,7 @@ function gainXp(t, n){
   if (t === player) n = Math.max(1, Math.round(n * DIFFS[diffId].xp));
   if (t.xpBoost > 0) n *= 2;
   t.xp += n; t.score += n;
-  while (t.xp >= xpNeed(t.level)){ t.xp -= xpNeed(t.level); t.level++; t.points++; t.r = 26 + Math.min(14, t.level*0.4); if (t === player){ sfx('level'); ring(t.x, t.y, '#ffd84a', 120, 6); floatText(t.x, t.y - 50, '¡NIVEL ' + t.level + '!', '#ffd84a', 22); } }
+  while (t.xp >= xpNeed(t.level)){ t.xp -= xpNeed(t.level); t.level++; if (t === player){ if (t.level >= 10) unlock('nivel10'); if (t.level >= 25) unlock('nivel25'); } t.points++; t.r = 26 + Math.min(14, t.level*0.4); if (t === player){ sfx('level'); ring(t.x, t.y, '#ffd84a', 120, 6); floatText(t.x, t.y - 50, '¡NIVEL ' + t.level + '!', '#ffd84a', 22); } }
 }
 function spawnEnemy(){
   const allNames = ['Volt','Rex','Nova','Kilo','Zed','Orbit','Pixel','Echo','Blaze','Mako','Ion','Tauro','Lynx','Cobalto','Ámbar','Quasar','Delta','Fénix'];
@@ -584,7 +625,7 @@ function useAbility(t = player){
   if (t === player && (state !== 'play' || player.dead)) return;
   if (t.dead) return;
   const ab = abilityOf(t.cls); if (!ab || (t.abilCd || 0) > 0) return;
-  t.abilCd = ab.cd; if (t === player) sfx('abil'); ring(t.x, t.y, ab.col, 90, 6);
+  t.abilCd = ab.cd; if (t === player){ sfx('abil'); run.abil = (run.abil || 0) + 1; unlock('habilidad'); } ring(t.x, t.y, ab.col, 90, 6);
   switch(ab.id){
     case 'dash': { t.vx += Math.cos(t.angle)*15; t.vy += Math.sin(t.angle)*15; t.shield = Math.max(t.shield || 0, 28); if (t === player) addShake(8); break; }
     case 'focus': t.rapid = Math.max(t.rapid || 0, 220); break;
@@ -602,7 +643,7 @@ function useAbility(t = player){
 function shoot(t){
   if (t.cd > 0) return;
   const d = derived(t), c = CLASSES[t.cls || 'base'];
-  t.cd = d.reload * c.rl * (t.rapid > 0 ? .55 : 1); t.recoil = 8;
+  t.cd = d.reload * c.rl * (t.rapid > 0 ? .55 : 1); t.recoil = 8; if (t === player) run.shots = (run.shots || 0) + 1;
   { const dist = Math.hypot(t.x-player.x, t.y-player.y), v = t === player ? 1 : Math.max(0, 1 - dist/900) * .6;
     if (v > 0.02) sfx(c.big || c.dm > 2 ? 'heavy' : 'shoot', v);
     if (t === player) addShake(c.big || c.dm > 2 ? 3 : 1);
@@ -755,7 +796,7 @@ function killTank(t, killer){
   if (t.boss){ killBoss(t, killer); return; }
   boom(t.x, t.y, t.color, 30); ring(t.x, t.y, t.color, 130, 6); sfx('boom', t === player ? 1 : .7); addShake(t === player ? 20 : 8);
   if (killer) gainXp(killer, 30 + t.level * 20);
-  if (killer === player) player.kills++;
+  if (killer === player){ player.kills++; unlock('primera'); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
   dropPickup(t.x, t.y);
   enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo') enemyRespawns.push(90);
@@ -963,7 +1004,7 @@ function killBoss(B, killer){
   for (let i = 0; i < 4; i++) dropPickup(B.x, B.y);
   boom(B.x, B.y, B.color, 80); boom(B.x, B.y, '#ffd84a', 50);
   if (killer && killer.xp !== undefined) gainXp(killer, B.reward || 1800);
-  if (killer === player){ player.kills++; floatText(B.x, B.y - 80, '¡' + B.name + ' DERROTADO!', '#ffd84a', 24); }
+  if (killer === player){ unlock('jefe'); player.kills++; floatText(B.x, B.y - 80, '¡' + B.name + ' DERROTADO!', '#ffd84a', 24); }
   bosses.splice(bosses.indexOf(B), 1); bossTimer = 60*45; if (run.mode === 'jefes'){ run.bossesDone++; run.bossCd = 60*10; }
 }
 function stepFx(){
@@ -987,6 +1028,7 @@ function modeStep(){
   if (run.over || state !== 'play') return;
   run.t++;
   const m = run.mode; if (m === 'infinito') return;
+  if (m === 'tutorial'){ tutStep(); return; }
   if (player.dead){ if (!run.endAt) run.endAt = 90; else if (--run.endAt <= 0) finishRun(false); return; }
   if (m === 'reloj'){ if (run.t >= MODES.reloj.dur) finishRun(true); }
   else if (m === 'jefes'){
@@ -1002,11 +1044,28 @@ function modeStep(){
     if (!enemies.length && !player.dead) finishRun(true);
   }
 }
+const TUT = [
+  {t: () => touchMode ? 'Mueve el joystick izquierdo para desplazarte' : 'Muévete con W A S D', done: () => run.moved > 500, p: () => [Math.min(500, Math.round(run.moved)), 500]},
+  {t: () => touchMode ? 'Usa el joystick derecho para apuntar y disparar' : 'Apunta con el ratón y mantén el clic para disparar', done: () => (run.shots || 0) >= 10, p: () => [Math.min(10, run.shots || 0), 10]},
+  {t: () => 'Destruye 3 formas: dan XP para subir de nivel', done: () => (run.shapesKilled || 0) >= 3, p: () => [Math.min(3, run.shapesKilled || 0), 3]},
+  {t: () => touchMode ? 'Toca una mejora del panel izquierdo' : 'Gasta un punto de mejora: pulsa 1-6', init: () => { if (player.points < 1) player.points = 1; }, done: () => (run.upg || 0) >= 1},
+  {t: () => touchMode ? 'Nivel 4: toca una clase para evolucionar' : 'Nivel 4: elige una clase con Z X C V B G', init: () => { while (player.level < 4) gainXp(player, xpNeed(player.level)); }, done: () => player.cls !== 'base'},
+  {t: () => touchMode ? 'Toca el botón de habilidad' : 'Usa tu habilidad especial con E', init: () => { player.abilCd = 0; }, done: () => (run.abil || 0) >= 1},
+  {t: () => touchMode ? 'Toca ÁRBOL para ver todas las evoluciones' : 'Abre el árbol de evolución con T (ciérralo con T)', done: () => run.tree === 1 && state === 'play'},
+];
+function tutStep(){
+  player.hp = player.maxHp; player.shield = Math.max(player.shield || 0, 5);
+  run.moved += Math.hypot(player.vx, player.vy);
+  const st = TUT[run.tutStep]; if (!st){ if (!run.over) finishRun(true); return; }
+  if (!run.tutInit){ run.tutInit = 1; if (st.init) st.init(); }
+  if (st.done()){ run.tutStep++; run.tutInit = 0; run.tutFlash = performance.now(); sfx('upgrade'); floatText(player.x, player.y - 70, '¡Bien!', '#7dff9a', 20); }
+}
 function fmtTime(ticks){ const s = Math.floor(ticks/60); return Math.floor(s/60) + ':' + String(s%60).padStart(2, '0'); }
 function finishRun(win){
   if (run.over) return; run.over = true;
   const m = run.mode, pl = player, secs = run.t/60, D = DIFFS[diffId]; let stars = 0, title, sub, isNew = false;
-  if (m === 'reloj'){
+  if (m === 'tutorial'){ stars = 3; title = '¡TUTORIAL COMPLETADO!'; sub = 'Ya sabes lo básico. ¡A por los récords!'; tutDone = true; try { localStorage.setItem('ns_tut', '1'); } catch(e){} unlock('tutorial'); }
+  else if (m === 'reloj'){
     const sc = pl.score, th = [4000, 10000, 20000].map(v => v * D.xp);
     stars = sc >= th[2] ? 3 : sc >= th[1] ? 2 : sc >= th[0] ? 1 : 0; win = !pl.dead;
     title = win ? '¡TIEMPO!' : 'ELIMINADO'; sub = win ? 'Has resistido los 5 minutos' : 'Caíste antes de que acabara el tiempo';
@@ -1018,7 +1077,8 @@ function finishRun(win){
     const nb = botTarget(); stars = win ? 1 + (pl.kills >= nb*.4 ? 1 : 0) + (secs < 200 ? 1 : 0) : 0; title = win ? '¡ÚLTIMO EN PIE!' : 'ELIMINADO'; sub = win ? 'Eres el único superviviente' : 'Quedaban ' + enemies.length + ' rivales';
     if (win && (!records.ultimo || run.t < records.ultimo)){ records.ultimo = run.t; isNew = true; }
   }
-  saveRecords(); run.result = {win, title, sub, stars, isNew, score: pl.score, kills: pl.kills, level: pl.level, time: run.t};
+  if (win){ if (m === 'jefes') unlock('jefes'); if (m === 'reloj') unlock('reloj'); if (m === 'ultimo') unlock('ultimo'); } if (stars >= 3) unlock('tres');
+  bump('games'); achCheck(); saveRecords(); run.result = {win, title, sub, stars, isNew, score: pl.score, kills: pl.kills, level: pl.level, time: run.t};
   state = 'end'; run.endT = performance.now(); sfx(win ? 'level' : 'boom'); if (win) ring(pl.x, pl.y, '#ffd84a', 260, 8);
 }
 let activeEvent = null, eventTimer = 60*28, lastEvent = null;
@@ -1040,11 +1100,11 @@ function collapseR(ev){ const k = Math.min(1, ev.t / (ev.dur*.8)); return collap
 function endEvent(){
   const ev = activeEvent; if (!ev) return;
   if (ev.kind === 'oro') for (let i = shapes.length-1; i >= 0; i--) if (shapes[i].gold){ boom(shapes[i].x, shapes[i].y, '#ffd700', 6); shapes.splice(i,1); }
-  if (!player.dead){ for (let i = 0; i < 3; i++) dropPickup(player.x, player.y); floatText(player.x, player.y - 60, '¡Evento superado!', ev.col, 20); gainXp(player, 150); sfx('level'); }
+  if (!player.dead){ unlock('evento'); for (let i = 0; i < 3; i++) dropPickup(player.x, player.y); floatText(player.x, player.y - 60, '¡Evento superado!', ev.col, 20); gainXp(player, 150); sfx('level'); }
   activeEvent = null; eventTimer = 60 * rand(70, 105);
 }
 function updateEvents(){
-  if (run.mode === 'ultimo' || run.mode === 'jefes') return;
+  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial') return;
   if (!activeEvent){
     if (--eventTimer <= 0){
       const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && bosses.length));
@@ -1083,7 +1143,7 @@ function update(){
   _targetCache.clear();
   stepFx();
   if (!player.dead){ player.time++; if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
-  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
+  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
   updateEvents();
   trailStep();
   for (let i = enemyRespawns.length-1; i >= 0; i--){ if (--enemyRespawns[i] <= 0){ enemyRespawns.splice(i,1); if (enemies.length < botTarget()) spawnEnemy(); } }
@@ -1171,7 +1231,7 @@ function update(){
     }
   }
   for (let i = shapes.length-1; i >= 0; i--){
-    if (shapes[i].hp <= 0){ const ds = shapes[i]; sfx('pop'); ring(ds.x, ds.y, ds.color, 40, 3); if (ds.last) gainXp(ds.last, ds.score); boom(ds.x, ds.y, ds.color, 12); if (!ds.crasher && Math.random() < (ds.sides >= 5 ? .35 : .07)) dropPickup(ds.x, ds.y); shapes.splice(i,1); if (!ds.crasher && !ds.gold) spawnShape(); }
+    if (shapes[i].hp <= 0){ const ds = shapes[i]; sfx('pop'); ring(ds.x, ds.y, ds.color, 40, 3); if (ds.last) gainXp(ds.last, ds.score); if (ds.last === player){ run.shapesKilled = (run.shapesKilled || 0) + 1; if (run.mode !== 'tutorial'){ bump('shapes'); if (ds.gold) bump('gold'); achCheck(); } } boom(ds.x, ds.y, ds.color, 12); if (!ds.crasher && Math.random() < (ds.sides >= 5 ? .35 : .07)) dropPickup(ds.x, ds.y); shapes.splice(i,1); if (!ds.crasher && !ds.gold) spawnShape(); }
   }
   sweepFx();
 }
@@ -1457,7 +1517,14 @@ function draw(){
     } }
   // ---- objetivo del modo (v18) ----
   const narrowHud = W < 620, topOff = run.mode === 'infinito' || narrowHud ? 0 : 34;
-  if (run.mode !== 'infinito'){
+  if (run.mode === 'tutorial'){
+    const tw2 = Math.min(380, W - 24), th2 = 66, tx2 = W/2 - tw2/2, ty2 = narrowHud ? (T ? 62 : 86) : 12, st = TUT[Math.min(run.tutStep, TUT.length - 1)], flash = performance.now() - (run.tutFlash || -9e9) < 500;
+    panel(tx2, ty2, tw2, th2, 12, flash ? 'rgba(125,255,154,.95)' : 'rgba(125,255,154,.5)');
+    label('TUTORIAL · PASO ' + Math.min(run.tutStep + 1, TUT.length) + '/' + TUT.length, tx2 + 14, ty2 + 18, 'bold 10px system-ui', '#7dff9a', 'left', 0);
+    wrapText(st.t(), tw2 - 28, 'bold 13px system-ui').slice(0, 2).forEach((l, i) => label(l, tx2 + 14, ty2 + 36 + i*16, 'bold 13px system-ui', '#fff', 'left', 0));
+    if (st.p){ const pr = st.p(); bar(tx2 + 14, ty2 + th2 - 10, tw2 - 28, 5, pr[0]/pr[1], '#7dff9a', '#19c6ff'); }
+    label('Saltar ›', tx2 + tw2 - 12, ty2 + 18, 'bold 10px system-ui', '#9fb0ff', 'right', 0); uiButtons.push({x: tx2 + tw2 - 70, y: ty2, w: 70, h: 26, fn: goMenu});
+  } else if (run.mode !== 'infinito'){
     const M = MODES[run.mode], pw2 = 214, px2 = narrowHud ? 8 : W/2 - pw2/2, py2 = narrowHud ? (T ? 60 : 84) : 12;
     panel(px2, py2, pw2, 28, 10, M.col + '99'); ctx.fillStyle = M.col; ctx.beginPath(); ctx.arc(px2 + 14, py2 + 14, 4, 0, 7); ctx.fill();
     label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#b8c4ff', 'left', 0);
@@ -1844,8 +1911,8 @@ function drawOverlay(){
     [['PUNTOS', R.score], ['BAJAS', R.kills], ['NIVEL', R.level], ['TIEMPO', fmtTime(R.time)]].forEach((q, i) => { const qx = px + pw*(i + .5)/4; label(q[0], qx, qy, 'bold 10px system-ui', '#7f90d0', 'center', 0); label(q[1], qx, qy + 22, 'bold 18px system-ui', '#fff', 'center', 0); });
     if (R.isNew) label('¡NUEVO RÉCORD!', cx, qy + 52, 'bold 14px system-ui', '#ffd84a', 'center', 0);
     const by3 = py + ph - (sm ? 62 : 128);
-    if (sm){ btn(cx - 150, by3 + 10, 146, 42, 'OTRA VEZ', startGame, {font: 15, r: 12, pulse: true}); btn(cx + 4, by3 + 10, 146, 42, 'MENÚ', goMenu, {primary: false, font: 15, r: 12}); }
-    else { btn(cx - 130, by3, 260, 50, 'JUGAR DE NUEVO', startGame, {font: 18, r: 14, pulse: true}); btn(cx - 130, by3 + 62, 260, 42, 'MENÚ PRINCIPAL', goMenu, {primary: false, font: 15, r: 12}); }
+    if (sm){ btn(cx - 150, by3 + 10, 146, 42, 'OTRA VEZ', () => startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 15, r: 12, pulse: true}); btn(cx + 4, by3 + 10, 146, 42, 'MENÚ', goMenu, {primary: false, font: 15, r: 12}); }
+    else { btn(cx - 130, by3, 260, 50, run.mode === 'tutorial' ? 'JUGAR AHORA' : 'JUGAR DE NUEVO', () => startGame(run.mode === 'tutorial' ? modeId : run.mode), {font: 18, r: 14, pulse: true}); btn(cx - 130, by3 + 62, 260, 42, 'MENÚ PRINCIPAL', goMenu, {primary: false, font: 15, r: 12}); }
     if (!touchMode && !sm) label('Enter repetir · Esc menú', cx, py + ph - 12, '11px system-ui', '#6b7bb8', 'center', 0);
     return;
   }
@@ -1873,7 +1940,33 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v18', W - 12, H - 10, '11px system-ui', 'rgba(160,180,255,.45)', 'right', 0);
+  label('v19', W - 12, H - 10, '11px system-ui', 'rgba(160,180,255,.45)', 'right', 0);
+}
+function drawToast(){
+  const now = performance.now();
+  if (!achCur && achQueue.length) achCur = {id: achQueue.shift(), t0: now};
+  if (!achCur) return;
+  const el = now - achCur.t0, A = ACH.find(a => a.id === achCur.id); if (!A || el > 4000){ achCur = null; return; }
+  const k = Math.min(1, el/300, (4000 - el)/300), w = Math.min(340, W - 24), h = 56, x = W/2 - w/2, y = -h + (h + 86)*(1 - Math.pow(1 - k, 3));
+  ctx.save(); ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 20; panel(x, y, w, h, 14, 'rgba(255,216,74,.85)'); ctx.restore();
+  ctx.save(); ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 12; starPath(x + 30, y + h/2 + 1, 15, 7); ctx.fillStyle = '#ffd84a'; ctx.fill(); ctx.restore();
+  label('LOGRO DESBLOQUEADO', x + 56, y + 20, 'bold 10px system-ui', '#ffd84a', 'left', 0); label(A.name, x + 56, y + 38, 'bold 15px system-ui', '#fff', 'left', 0); label(A.desc, x + 56, y + 51, '10px system-ui', '#9fb0ff', 'left', 0);
+}
+function achievementsPage(cx, y, small){
+  const n = Object.keys(achDone).length; label('LOGROS · ' + n + '/' + ACH.length, cx, y + (small ? 8 : 14), 'bold ' + (small ? 13 : 15) + 'px system-ui', '#ffd84a', 'center', 0); y += small ? 18 : 30;
+  const cols = W >= 720 ? 2 : 1, rowH = 54, rw = cols === 2 ? Math.min((W - 36)/2, 380) : Math.min(W - 24, 460), gap = 10, rows = Math.max(1, Math.floor((H - y - 64)/rowH)), per = rows*cols, pages = Math.ceil(ACH.length/per);
+  achPage = Math.max(0, Math.min(pages - 1, achPage));
+  const x0 = cx - (cols*rw + (cols - 1)*gap)/2;
+  ACH.slice(achPage*per, achPage*per + per).forEach((a, i) => {
+    const c = i % cols, r = Math.floor(i/cols), x = x0 + c*(rw + gap), yy = y + r*rowH, done = !!achDone[a.id], pr = a.prog && !done ? a.prog() : null;
+    panel(x, yy, rw, rowH - 6, 12, done ? 'rgba(255,216,74,.55)' : undefined);
+    ctx.save(); if (done){ ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 10; } starPath(x + 26, yy + (rowH - 6)/2 + 1, 14, 6.5); ctx.fillStyle = done ? '#ffd84a' : 'rgba(255,255,255,.1)'; ctx.fill(); ctx.strokeStyle = done ? '#fff3b0' : 'rgba(160,180,255,.3)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+    label(a.name, x + 52, yy + 20, 'bold 14px system-ui', done ? '#fff' : '#b8c4ff', 'left', 0); label(a.desc, x + 52, yy + 36, '11px system-ui', done ? '#9fb0ff' : '#6b7bb8', 'left', 0);
+    if (pr){ label(pr[0] + '/' + pr[1], x + rw - 12, yy + 20, 'bold 11px system-ui', '#8da0e0', 'right', 0); bar(x + rw - 82, yy + 28, 70, 5, pr[0]/pr[1], '#ffd84a', '#ff9f1c'); }
+  });
+  const by = H - 54 - (small ? -6 : 0);
+  btn(cx - 188, by, 120, 42, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 15, r: 14});
+  if (pages > 1){ btn(cx - 50, by, 44, 42, '◀', () => { achPage = (achPage + pages - 1) % pages; }, {primary: false, font: 15, r: 12}); label((achPage + 1) + '/' + pages, cx + 22, by + 27, 'bold 14px system-ui', '#cfd8ff', 'center', 0); btn(cx + 50, by, 44, 42, '▶', () => { achPage = (achPage + 1) % pages; }, {primary: false, font: 15, r: 12}); }
 }
 function wrapText(str, maxW, font){ ctx.font = font; const out = []; let cur = ''; for (const w of str.split(' ')){ const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur){ out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out; }
 function starPath(x, y, R, r0){ ctx.beginPath(); for (let i = 0; i < 10; i++){ const a = -Math.PI/2 + i*Math.PI/5, q = i % 2 ? r0 : R; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a)*q, y + Math.sin(a)*q); } ctx.closePath(); }
@@ -1944,10 +2037,14 @@ function menuScreen(cx, small){
     y += rowsN*ch + (rowsN - 1)*gap + (small ? 10 : 16);
     const chipW = Math.min(W - 24, 470);
     btn(cx - chipW/2, y, chipW, 34, 'Personalizar · ' + MAP.name + ' · ' + SIZES[sizeId].name + ' · ' + DIFFS[diffId].name + ' · IA ' + AIS[aiId].name + '  ›', () => { menuPage = 'setup'; }, {primary: false, font: 12, r: 12}); y += 34 + (small ? 10 : 14);
-    const bh = small ? 44 : 54; btn(cx - 120, y, 240, bh, 'JUGAR', startGame, {font: small ? 19 : 22, r: 16, pulse: true, col: MODES[modeId].col}); y += bh + 14;
+    const bh = small ? 44 : 54, jw = small ? 200 : 240, nA = Object.keys(achDone).length, tcol = {col: '#7dff9a', primary: !tutDone, pulse: !tutDone, font: small ? 12 : 13, r: 10};
+    btn(cx - jw/2, y, jw, bh, 'JUGAR', () => startGame(), {font: small ? 19 : 22, r: 16, pulse: true, col: MODES[modeId].col});
+    if (small && W >= 460){ btn(cx - jw/2 - 112, y + (bh - 34)/2, 104, 34, 'Tutorial', startTutorial, tcol); btn(cx + jw/2 + 8, y + (bh - 34)/2, 104, 34, 'Logros ' + nA + '/' + ACH.length, () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 12, r: 10}); y += bh + 14; }
+    else { y += bh + 10; btn(cx - 120, y, 116, 34, tutDone ? 'Tutorial' : 'Tutorial ★', startTutorial, tcol); btn(cx + 4, y, 116, 34, 'Logros ' + nA + '/' + ACH.length, () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 13, r: 10}); y += 34 + 12; }
     if (!small && y + 40 < H){ const items = touchMode ? [['◐', 'joystick izq.: mover'], ['◑', 'der.: apuntar y disparar'], ['☝', 'toca mejoras y clases']] : [['←→', 'modo'], ['↓', 'personalizar'], ['WASD', 'mover'], ['Ratón', 'apuntar'], ['Clic', 'disparar'], ['1-6', 'mejoras'], ['Z-G', 'clase'], ['E', 'habilidad'], ['T', 'árbol'], ['P', 'pausa']]; keycaps(items, cx, y + 10, Math.min(W - 24, 640)); }
     return;
   }
+  if (menuPage === 'logros'){ achievementsPage(cx, y, small); return; }
   // ---- página de personalización ----
   label('PERSONALIZAR PARTIDA', cx, y + (small ? 8 : 14), 'bold ' + (small ? 13 : 15) + 'px system-ui', '#cfd8ff', 'center', 0); y += small ? 18 : 30;
   const two = small && W >= 560, tight = H < 600, kinds = ['map', 'size', 'diff', 'ai'];
@@ -1972,7 +2069,7 @@ function loop(now){
   if (steps === 4) acc = 0;
   const t1 = performance.now();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  draw(); drawSticks(); drawOverlay();
+  draw(); drawSticks(); drawOverlay(); drawToast();
   if (showStats) drawStats();
   const t2 = performance.now();
   lastCost.u = t1 - t0; lastCost.d = t2 - t1;
