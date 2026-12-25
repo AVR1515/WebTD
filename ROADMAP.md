@@ -33,7 +33,7 @@ Criterio: tabla de victorias de clases entre 30 % y 70 %.
 - v37 Música por modo y por jefe.
 - v38 Sonidos por tipo de arma/casco y avisos cortos ("jefe cerca", "zona cerrándose").
 
-## Fase 6 — Técnico y distribución (v39–v41)
+## Fase 6 — Técnico y distribución ✅ (v40, v45, v46)
 - v39 Calidad gráfica automática en móviles flojos.
 - v40 Instalable (PWA) y funcionamiento sin conexión; exportar/importar progreso.
 - v41 Más idiomas (español + inglés como mínimo).

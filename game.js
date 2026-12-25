@@ -1,4 +1,5 @@
-// Neon Siege - v45: pantalla Datos y rendimiento (calidad gráfica auto/alta/baja, exportar e importar progreso).
+// Neon Siege - v46: idioma inglés (i18n_en.js) con selector Español/English.
+// v45: pantalla Datos y rendimiento (calidad gráfica auto/alta/baja, exportar e importar progreso).
 // v44: música por modo y por jefe, sonidos por tipo de arma, avisos con sonido (jefe cerca, vida baja, zona, habilidad lista).
 // v43: historial de partidas y récords por modo (pantalla Récords), título del árbol ajustado a móviles.
 // v42: accesibilidad (modo daltónico, tamaño de texto, sin temblor, sin destellos).
@@ -30,6 +31,20 @@
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
+// ---------- Idioma ----------
+let lang = (() => { try { const l = localStorage.getItem('ns_lang'); if (l === 'es' || l === 'en') return l; } catch(e){} return ((navigator.language || 'es') + '').toLowerCase().startsWith('en') ? 'en' : 'es'; })();
+const _trc = new Map(), trMissing = new Set(); let _fragS = null, _nameMap = null, _nameRe = null;
+function setLang(l){ lang = l; _trc.clear(); try { localStorage.setItem('ns_lang', l); } catch(e){} try { document.documentElement.lang = l; } catch(e){} }
+function tr(s){
+  if (lang !== 'en' || typeof s !== 'string' || s.length < 2 || typeof EN_EXACT === 'undefined') return s;
+  let r = _trc.get(s); if (r !== undefined) return r;
+  r = EN_EXACT[s];
+  if (r === undefined){ r = s; if (!_fragS){ _fragS = EN_FRAG.slice().sort((a, b) => b[0].length - a[0].length); const nm = Object.keys(EN_EXACT).filter(k => k.length >= 4 && k.length <= 26 && /^[\p{L} ]+$/u.test(k)).sort((a, b) => b.length - a.length); _nameMap = new Map(); for (const k of nm.slice().sort((a, b) => (a === a.toUpperCase()) - (b === b.toUpperCase()))) if (!_nameMap.has(k.toLowerCase())) _nameMap.set(k.toLowerCase(), EN_EXACT[k]); _nameRe = nm.length ? new RegExp('(?<![\\p{L}])(' + nm.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}])', 'giu') : null; }
+    for (const [a, b] of _fragS) if (r.includes(a)) r = r.split(a).join(b); if (_nameRe) r = r.replace(_nameRe, m => { const e = _nameMap.get(m.toLowerCase()) || m; return m.length > 1 && m === m.toUpperCase() ? e.toUpperCase() : e; }); for (const [re, rp] of EN_RE) r = r.replace(re, rp); if (r === s && /[a-záéíóúñ]{3,}/i.test(s)) trMissing.add(s); }
+  _trc.set(s, r); return r;
+}
+{ const _ft = ctx.fillText.bind(ctx), _st = ctx.strokeText.bind(ctx), _mt = ctx.measureText.bind(ctx);
+  ctx.fillText = (t, ...a) => _ft(tr(t), ...a); ctx.strokeText = (t, ...a) => _st(tr(t), ...a); ctx.measureText = t => _mt(tr(t)); }
 let W, H;
 let qSet = (() => { try { return localStorage.getItem('ns_q') || 'auto'; } catch(e){ return 'auto'; } })();
 let quality = qSet === 'low' ? 1 : (qSet === 'auto' && (navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2)) ? 1 : 2, dpr = 1, showStats = false, BIG = false;
@@ -2823,7 +2838,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v45', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v46', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -2890,7 +2905,7 @@ function achievementsPage(cx, y, small){
   btn(cx - 188, by, 120, 42, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 15, r: 14});
   if (pages > 1){ btn(cx - 50, by, 44, 42, '◀', () => { achPage = (achPage + pages - 1) % pages; }, {primary: false, font: 15, r: 12}); label((achPage + 1) + '/' + pages, cx + 22, by + 27, 'bold 14px system-ui', '#e3e9f6', 'center', 0); btn(cx + 50, by, 44, 42, '▶', () => { achPage = (achPage + 1) % pages; }, {primary: false, font: 15, r: 12}); }
 }
-function wrapText(str, maxW, font){ ctx.font = font; const out = []; let cur = ''; for (const w of str.split(' ')){ const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur){ out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out; }
+function wrapText(str, maxW, font){ str = tr(String(str)); ctx.font = font; const out = []; let cur = ''; for (const w of str.split(' ')){ const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur){ out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out; }
 function starPath(x, y, R, r0){ ctx.beginPath(); for (let i = 0; i < 10; i++){ const a = -Math.PI/2 + i*Math.PI/5, q = i % 2 ? r0 : R; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a)*q, y + Math.sin(a)*q); } ctx.closePath(); }
 function modeIcon(id, x, y, r, col){
   ctx.save(); ctx.translate(x, y); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round'; 
@@ -2977,7 +2992,7 @@ function modeRow(id, x, y, w, h){
 }
 const lerp = (a, b, k) => a + (b - a)*k;
 function lobbyTab(x, y, txt, on, fn, dot){
-  ctx.font = 'bold 14px system-ui'; const w = ctx.measureText(txt).width + 34, h = touchMode ? 46 : 38, h0 = hov(x, y, w, h);
+  ctx.font = 'bold 14px system-ui'; const w = ctx.measureText(txt).width + 24, h = touchMode ? 46 : 38, h0 = hov(x, y, w, h);
   if (on){ rr(x, y, w, h, 10); ctx.fillStyle = '#eef2fa'; ctx.fill(); }
   else if (h0){ rr(x, y, w, h, 10); ctx.fillStyle = 'rgba(255,255,255,.09)'; ctx.fill(); }
   label(txt, x + w/2, y + h/2 + 5, 'bold 14px system-ui', on ? '#10162a' : h0 ? '#fff' : '#cbd5ea', 'center', 0);
@@ -3016,13 +3031,14 @@ function menuLobby(){
   // ---- barra superior ----
   const tb = 66; ctx.fillStyle = 'rgba(5,8,22,.78)'; ctx.fillRect(0, 0, W, tb); g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(255,200,61,0)'); g.addColorStop(.2, 'rgba(255,200,61,.55)'); g.addColorStop(.8, 'rgba(25,198,255,.5)'); g.addColorStop(1, 'rgba(25,198,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, tb - 1.5, W, 1.5);
   const tw0 = drawTitle(36, 42, 28, 'left'); let tx = 36 + tw0 + 38; const ty = touchMode ? 10 : 14;
-  tx += lobbyTab(tx, ty, 'JUGAR', true, null) + 6;
+  tx += lobbyTab(tx, ty, 'JUGAR', true, null) + 2;
   tx += lobbyTab(tx, ty, 'HANGAR', false, () => { menuPage = 'hangar'; hangarMsg = null; }) + 6;
   tx += lobbyTab(tx, ty, 'DESAFÍOS', false, () => { menuPage = 'desafios'; }, dn < 3) + 6;
   tx += lobbyTab(tx, ty, 'LOGROS', false, () => { menuPage = 'logros'; achPage = 0; }) + 6;
   tx += lobbyTab(tx, ty, 'RÉCORDS', false, () => { menuPage = 'records'; }) + 6;
-  tx += lobbyTab(tx, ty, tutDone ? 'TUTORIAL' : 'TUTORIAL ★', false, startTutorial) + 6;
+  tx += lobbyTab(tx, ty, tutDone ? 'TUTORIAL' : 'TUTORIAL ★', false, startTutorial) + 2;
   lobbyTab(tx, ty, 'AJUSTES', false, () => { menuPage = 'ajustes'; });
+  btn(W - 36 - 48 - 104 - 12 - 8 - 58, 16, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 13, r: 17});
   { const cw = 104, cx0 = W - 36 - 48 - cw - 12; rr(cx0, 16, cw, 34, 17); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 1.5; ctx.stroke(); coin(cx0 + 20, 33, 10); label(prof.cr, cx0 + 38, 39, 'bold 16px system-ui', '#ffe27a', 'left', 0);
     const ax = W - 36 - 24, ay = 33; ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(ax, ay, 20, 0, 7); ctx.stroke(); ctx.strokeStyle = '#3ed16b'; ctx.beginPath(); ctx.arc(ax, ay, 20, -Math.PI/2, -Math.PI/2 + Math.PI*2*L.cur/L.need); ctx.stroke();
     ctx.fillStyle = '#1c2540'; ctx.beginPath(); ctx.arc(ax, ay, 15, 0, 7); ctx.fill(); label(L.n, ax, ay + 5, 'bold 14px system-ui', '#fff', 'center', 0); }
@@ -3092,9 +3108,10 @@ function importProgress(){
 function pasteImport(){ let v = null; try { v = prompt('Pega aquí el progreso copiado:'); } catch(e){} if (v) applyImport(v); else dataMsg = 'Pegado cancelado (o bloqueado por el navegador).'; }
 function dataPage(cx, y, small){
   label('DATOS Y RENDIMIENTO', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 20 : 34;
-  const w = Math.min(W - 24, 480), rh = small ? 44 : 56, x0 = cx - w/2, rows = 4;
+  const w = Math.min(W - 24, 480), rh = small ? 44 : 56, x0 = cx - w/2, rows = 5;
   panel(x0, y, w, rows*rh + 12, 16);
   const row = (i, name, sub, fn2) => { const yy = y + 6 + i*rh; label(name, x0 + 18, yy + rh/2 - 2, 'bold 14px system-ui', UI.text, 'left', 0); label(sub, x0 + 18, yy + rh/2 + 14, '11px system-ui', UI.dimmer, 'left', 0); fn2(yy, x0 + w - 18); if (i < rows - 1){ ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x0 + 14, yy + rh - 1, w - 28, 1); } };
+  row(4, 'Idioma · Language', 'Español / English', (yy, rx2) => seg(rx2 - 105, yy + rh/2 - 16, ['es', 'en'], id => id === 'es' ? 'Español' : 'English', lang, setLang, () => UI.gold, 210));
   row(0, 'Calidad gráfica', 'Auto baja los efectos si va lento', (yy, rx2) => seg(rx2 - 105, yy + rh/2 - 16, ['auto', 'high', 'low'], id => ({auto: 'Auto', high: 'Alta', low: 'Baja'})[id], qSet, setQuality, () => UI.gold, 210));
   row(1, 'Copia de seguridad', 'Guarda tu progreso en un archivo', (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'EXPORTAR', exportProgress, {col: UI.green, font: 12, r: 10}));
   row(2, 'Restaurar copia', 'Desde archivo o pegando el texto', (yy, rx2) => { btn(rx2 - 170, yy + rh/2 - 17, 108, 34, 'ARCHIVO', importProgress, {col: '#3b82f6', font: 12, r: 10}); btn(rx2 - 56, yy + rh/2 - 17, 56, 34, 'PEGAR', pasteImport, {col: '#3b82f6', font: 11, r: 10}); });
@@ -3251,7 +3268,7 @@ function menuScreen2(cx, small){
   if (W > tw + 220){ const er = small ? 20 : compactH ? 28 : 34; drawTankIcon(cx - tw/2 - er - 24, ty - tsize*.3, er, 'base', '#19c6ff'); ctx.save(); ctx.scale(-1, 1); drawTankIcon(-(cx + tw/2 + er + 24), ty - tsize*.3, er, 'plaga', '#ff5f6d'); ctx.restore(); }
   let y = ty + (small ? 12 : compactH ? 16 : 24);
   if (menuPage === 'main'){
-    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
+    btn(W - 108, 10, 98, 34, 'AJUSTES', () => { menuPage = 'ajustes'; }, {primary: false, font: 12, r: 10}); btn(10, 10, 58, 34, lang === 'en' ? 'EN' : 'ES', () => setLang(lang === 'en' ? 'es' : 'en'), {primary: false, font: 12, r: 10}); if (small && W >= 640) btn(W - 320, 10, 98, 34, 'DIARIOS', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); if (small && W >= 500) btn(W - 214, 10, 98, 34, 'HANGAR', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); if (W >= 440) profChip(10, 8, Math.min(190, W - 130), 36);
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
