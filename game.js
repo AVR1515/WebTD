@@ -1,4 +1,5 @@
-// Neon Siege - v54: naves bloqueadas (se desbloquean derrotándolas), nave elegida en el lobby, color propio por nave.
+// Neon Siege - v55: candado sobre rivales cuya nave aún no tienes.
+// v54: naves bloqueadas (se desbloquean derrotándolas), nave elegida en el lobby, color propio por nave.
 // v53: cascos propios para los 6 poderes nuevos, equilibrio (BAL aplicado de verdad), IA con distancia preferida.
 // v52: 6 poderes nuevos (vampiro, búmeran, sombra, lanzallamas, minas, láser).
 // v51: árbol reducido a 18 clases (ver ANALISIS_NAVES.md).
@@ -2722,7 +2723,7 @@ function drawTank0(t){
   if (t.tm){ ctx.save(); ctx.strokeStyle = TEAM_COL[t.tm]; ctx.globalAlpha = .7; ctx.lineWidth = 2.5; ctx.setLineDash([7, 7]); ctx.lineDashOffset = -performance.now()/50; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 17, 0, 7); ctx.stroke(); ctx.restore(); }
   if (t.es > 0 && !(t.shield > 0) && !t.dummy){ const mx = esMaxOf(t), k = t.es/mx, hit = (t.esHit || 0)/12; ctx.save(); ctx.strokeStyle = 'rgba(110,225,255,' + (.14 + .22*k + .6*hit) + ')'; ctx.fillStyle = 'rgba(79,216,255,' + (.03 + .1*hit) + ')'; ctx.lineWidth = 1.5 + 2.5*hit; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
   if (t.shield > 0){ ctx.save(); ctx.globalAlpha = t.shield < 60 && Math.floor(t.shield/6)%2 ? .25 : .55; ctx.strokeStyle = '#4fd8ff'; ctx.fillStyle = 'rgba(79,216,255,.12)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 12, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
-  ctx.fillStyle = t.tm ? TEAM_COL[t.tm] : t === player ? '#9fe8ff' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText((t === player && badgeSym() ? badgeSym() + ' ' : '') + t.name, t.x, t.y - t.r - 10); ctx.textAlign = 'left';
+  ctx.fillStyle = t.tm ? TEAM_COL[t.tm] : t === player ? '#9fe8ff' : '#fff'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText((t === player && badgeSym() ? badgeSym() + ' ' : '') + ((t !== player && !t.pv && !t.dummy && !t.remote && t.cls && t.cls !== 'base' && !shipOpen(t.cls)) ? '🔒 ' : '') + t.name, t.x, t.y - t.r - 10); ctx.textAlign = 'left';
 }
 
 function drawTankIcon(x, y, rad, cls, body){
@@ -2872,7 +2873,7 @@ function drawOverlay(){
   uiButtons = [];
   drawMenuBg();
   menuScreen(cx, small);
-  label('v54', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
+  label('v55', W - 12, H - 10, '11px system-ui', 'rgba(170,188,224,.45)', 'right', 0);
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
