@@ -9,6 +9,10 @@ La versión se ve en el juego (esquina inferior derecha del menú, pausa y panta
 
 Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
 
+## [2.0.1] — build 62 — 2026-12-27
+- Equipos: al reaparecer vuelves con la nave base (conservas nivel y mejoras) para poder elegir otra clase.
+- Las formas duras (violetas) se empujan mucho menos al dispararles y frenan solas, para poder destruirlas.
+
 ## [2.0.0] — build 61 — 2026-12-25
 Rediseño completo y nueva identidad.
 - Nombre **WebTD**, logotipo, paleta, iconos, banner y pantalla de inicio (build 60).

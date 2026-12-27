@@ -1,4 +1,4 @@
-// WebTD v2.0.0 (build 61): versión visible en el juego, CHANGELOG y versionado semántico.
+// WebTD v2.0.1 (build 62): reaparición con nave base en Equipos y menos empuje en formas duras.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.0.0', VERSION_TAG = 'v' + VERSION, BUILD = 61;
+const VERSION = '2.0.1', VERSION_TAG = 'v' + VERSION, BUILD = 62;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
