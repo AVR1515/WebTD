@@ -9,6 +9,16 @@ La versión se ve en el juego (esquina inferior derecha del menú, pausa y panta
 
 Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
 
+## [2.1.0] — build 66 — 2026-12-27
+Nuevos modos **Tower Defense** y **TD Comandante** (archivo nuevo `td.js`).
+- Tu **Nodo de mando** (abajo-izquierda) contra la **Nodriza** enemiga (arriba-derecha). Gana quien destruya la base rival.
+- Energía ⚡ (+7/s, más con mejoras y por cada enemigo abatido) para: enviar naves (Caza, Dúo, Franco, Bastión, Colmena, Titán), construir torretas en 8 plataformas (Torreta, Ráfaga, Cañón; clic en una torreta para mejorarla hasta nv 3), mejorar la flota y la base, y reparar.
+- La flota tiene dos posturas: **DEFENSA** (aguanta en la línea) y **ATAQUE** (avanza hacia la Nodriza).
+- Oleadas enemigas crecientes con un Dreadnought cada 5; la Nodriza enemiga construye torretas con el tiempo.
+- **Tower Defense**: tú pilotas (reapareces en la base si caes) y además construyes: botones a la izquierda, modo construcción, Shift+1…9/Q/R/H/V.
+- **TD Comandante**: sin nave; cámara libre (WASD, arrastrar, rueda/±, minimapa clicable), atajos 1…9, 0/Q, R, H, V.
+- En Tower Defense todas las naves están disponibles para evolucionar; las bajas de naves de TD no desbloquean naves.
+
 ## [2.0.4] — build 65 — 2026-12-27
 - Infinito: el evento «Colapso» (círculo que se encoge) ya no aparece; no encaja en un modo sin final. Al reaparecer se cancela cualquier colapso activo.
 

@@ -8,11 +8,11 @@
 - **Online:** https://neon-siege-wgwp.onrender.com (servidor de salas en Render, plan gratuito: tarda ~30 s en despertar)
 - **Continuar el proyecto:** lee [`docs/CONTINUAR.md`](docs/CONTINUAR.md) (guía de relevo) y [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 
-**Versión actual: v2.0.4** (se muestra en el juego, abajo a la derecha). Historial en [`CHANGELOG.md`](CHANGELOG.md).
+**Versión actual: v2.1.0** (se muestra en el juego, abajo a la derecha). Historial en [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Resumen de funciones
 - 27 naves (1 base + 6 de nivel I + 20 de evolución), cada una con poder y color propios. **Empiezas solo con la Básica**: las demás se desbloquean al derrotar rivales que las usen.
-- Modos: Infinito, Contrarreloj, Cacería de jefes, Último en pie, Oleadas, Equipos y Laboratorio (probar cualquier nave).
+- Modos: Infinito, Contrarreloj, Cacería de jefes, Último en pie, Oleadas, Equipos, **Tower Defense** (pilotas y construyes), **TD Comandante** (solo construyes y envías flotas) y Laboratorio (probar cualquier nave).
 - 5+ jefes, mapas, eventos, IA rival con 4 niveles de dificultad (A* y comportamientos por nave), dificultad adaptativa.
 - Progreso: perfil con nivel, créditos, hangar de cosméticos, logros (47), desafíos diarios, récords e historial, tutorial.
 - Interfaz de estilo HUD futurista (v59–v61), identidad WebTD (v60), español/inglés, accesibilidad (daltónico, tamaño de texto, sin temblor), teclas reconfigurables y mando.

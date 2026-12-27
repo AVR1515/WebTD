@@ -1,4 +1,4 @@
-// WebTD v2.0.4 (build 65): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
+// WebTD v2.1.0 (build 66): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.0.4', VERSION_TAG = 'v' + VERSION, BUILD = 65;
+const VERSION = '2.1.0', VERSION_TAG = 'v' + VERSION, BUILD = 66;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -85,7 +85,8 @@ let WORLD = 3000;
 let state = 'menu';           // menu | play | paused
 let playerName = (() => { try { return localStorage.getItem('ns_name') || 'Piloto'; } catch(e){ return 'Piloto'; } })();
 let bestScore = (() => { try { return +localStorage.getItem('ns_best') || 0; } catch(e){ return 0; } })();
-let zoom = 1;
+let zoom = 1, CAMV = {x: 0, y: 0, z: 1};
+const camFocus = () => run.mode === 'tdc' && run.td ? run.td.cam : player;
 // ---------- Mapas ----------
 const MAPS = {
   llanura:    {name:'Llanura Neón', desc:'El campo clásico: espacio abierto y sin obstáculos', bg:'#10142a', grid:'rgba(120,150,255,.09)', border:'#ff3b6b', friction:.92},
@@ -130,9 +131,11 @@ const MODES = {
   equipos:  {name: 'Equipos', col: '#35b7ff', desc: 'Azul vs Rojo con aliados IA. Gana quien llegue antes.'},
   lab:      {name: 'Laboratorio', col: '#ff9d4a', desc: 'Prueba cualquier nave y su poder en un campo de pruebas.'},
   oleadas:  {name: 'Oleadas', col: '#4ff0a8', desc: 'Resiste olas cada vez más duras. Jefe cada 5 olas.'},
+  td:       {name: 'Tower Defense', col: '#ff7ad9', desc: 'Pilota y construye torretas y flotas. Destruye la Nodriza.'},
+  tdc:      {name: 'TD Comandante', col: '#c2ff5a', desc: 'Sin pilotar: construye y envía flotas. Destruye la Nodriza.'},
 };
 MODES.tutorial = {name: 'Tutorial', col: '#7dff9a', desc: ''};
-const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo', 'oleadas', 'equipos', 'lab'];
+const MODE_IDS = ['infinito', 'reloj', 'jefes', 'ultimo', 'oleadas', 'equipos', 'td', 'tdc', 'lab'];
 // ---- v19: estadísticas y logros ----
 const loadJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(e){ return {}; } };
 const saveJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
@@ -201,7 +204,7 @@ const isOwned = (kind, id) => cosmItem(kind, id).price === 0 || !!prof.owned[kin
 // v54: naves bloqueadas (se desbloquean al derrotarlas) y color propio por nave
 let shipsOwn = loadJ('ns_ships'); shipsOwn.base = 1;
 let selShip = (() => { try { return localStorage.getItem('ns_selship') || 'base'; } catch(e){ return 'base'; } })();
-const freeShips = () => !!NET.mode || run.mode === 'lab' || run.mode === 'tutorial';
+const freeShips = () => !!NET.mode || run.mode === 'lab' || run.mode === 'tutorial' || run.mode === 'td';
 const shipOpen = k => !!shipsOwn[k] || freeShips();
 const startShip = () => (!freeShips() && CLASSES[selShip] && shipsOwn[selShip]) ? selShip : 'base';
 function selectShip(k){ if (!shipsOwn[k] || !CLASSES[k]) return; selShip = k; try { localStorage.setItem('ns_selship', k); } catch(e){} }
@@ -302,7 +305,7 @@ const killFeed = [];
 function feed(txt, mine){ if (NET.mode === 'host') NET.pushEv({k: 'feed', s: txt}); killFeed.push({txt, mine, t: performance.now()}); if (killFeed.length > 5) killFeed.shift(); }
 let achPage = 0;
 let menuPage = 'main';
-const shapeTarget = () => Math.round(90 * (WORLD/3000) ** 2);
+const shapeTarget = () => run.mode === 'td' || run.mode === 'tdc' ? 0 : Math.round(90 * (WORLD/3000) ** 2);
 const teamN = () => Math.max(3, Math.round(DIFFS[diffId].bots * SIZES[sizeId].bots / 2));
 const teamBase = tm => tm === 'a' ? {x: WORLD*.13, y: WORLD*.87} : {x: WORLD*.87, y: WORLD*.13};
 const TEAM_COL = {a: '#35b7ff', b: '#ff5f6d'};
@@ -313,7 +316,7 @@ TEAM_COL.b = ACC.cb ? '#ffa31a' : '#ff5f6d';
 const friend = (a, b) => !!(a && b && a.tm && a.tm === b.tm);
 const botTarget = () => {
   const n = Math.round(DIFFS[diffId].bots * SIZES[sizeId].bots);
-  return run.mode === 'tutorial' || run.mode === 'lab' ? 0 : run.mode === 'equipos' ? teamN()*2 - 1 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'oleadas' ? 0 : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
+  return run.mode === 'tutorial' || run.mode === 'lab' || run.mode === 'td' || run.mode === 'tdc' ? 0 : run.mode === 'equipos' ? teamN()*2 - 1 : run.mode === 'jefes' ? Math.max(2, Math.round(n*.4)) : run.mode === 'oleadas' ? 0 : run.mode === 'ultimo' ? Math.max(5, Math.round(7 * SIZES[sizeId].bots)) : n;
 };
 function setSize(id){ sizeId = id; WORLD = SIZES[id].w; try { localStorage.setItem('ns_size', id); } catch(e){} rebuildWorld(); }
 let diffId = (() => { try { const d = localStorage.getItem('ns_diff'); return DIFFS[d] ? d : 'normal'; } catch(e){ return 'normal'; } })();
@@ -459,20 +462,21 @@ function startGame(mode = modeId){
   if (typeof mode !== 'string') mode = modeId;
   if (!playerName.trim()) playerName = 'Piloto'; player.name = playerName.trim(); try { localStorage.setItem('ns_name', player.name); } catch(e){}
   if (state === 'play' || state === 'paused') settle();
-  killFeed.length = 0; respawn(); for (const a of [bullets, bosses, drones, pickups, arcs, meteors, scorches, mines, enemies, enemyRespawns, texts, rings, flashes, particles, debris]) a.length = 0;
+  structs.length = 0; killFeed.length = 0; respawn(); for (const a of [bullets, bosses, drones, pickups, arcs, meteors, scorches, mines, enemies, enemyRespawns, texts, rings, flashes, particles, debris]) a.length = 0;
   run = {mode, t: 0, tutStep: 0, moved: 0, over: false, bossesDone: 0, bossCd: 60*12, endAt: 0, zone: null, result: null, wave: 0, wcd: 60*5, wmax: 0};
   lstats.maps = lstats.maps || {}; lstats.sizes = lstats.sizes || {}; if (mode !== 'tutorial' && mode !== 'lab'){ lstats.maps[mapId] = 1; lstats.sizes[sizeId] = 1; achCheck(); }
   if (mode === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
   if (mode === 'jefes') boostPlayer(7);
   if (mode === 'oleadas') boostPlayer(5);
   if (mode !== 'infinito' && mode !== 'lab') player.cls = 'base'; // todos empiezan con la nave inicial
-  player.tm = mode === 'equipos' ? 'a' : undefined;
+  player.tm = mode === 'equipos' || mode === 'td' || mode === 'tdc' ? 'a' : undefined;
   if (mode === 'equipos'){ boostPlayer(4); run.lv0 = player.level; run.tk = {a: 0, b: 0}; run.tkTarget = Math.round(30*Math.sqrt(WORLD/3000)/5)*5; run.rez = 0; }
   if (mode === 'lab') WORLD = SIZES[SIZE_IDS[0]].w;
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
   relocateAll(); if (mode === 'equipos'){ const B = teamBase('a'); const p = freeNear(B.x, B.y, 40); player.x = p.x; player.y = p.y; }
   while (enemies.length < botTarget()) spawnEnemy();
   player.cls = mode !== 'infinito' || NET.mode ? 'base' : (shipsOwn[selShip] && CLASSES[selShip] ? selShip : 'base'); player.hp = player.maxHp = derived(player).maxHp;
+  if (mode === 'td' || mode === 'tdc') tdInit(mode);
   if (mode === 'lab') labInit();
   state = mode === 'lab' ? 'labpick' : 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
 }
@@ -628,6 +632,7 @@ addEventListener('keydown', e => {
   if (state === 'tree'){ if (e.key === 'Escape' || e.key === 'Enter') toggleTree(); return; }
   if (e.key === 'Escape' || e.key.toLowerCase() === BIND.pause){ togglePause(); return; }
   if (state !== 'play'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') togglePause(); else if (state === 'paused' && k === 'q') goMenu(); else if (k === 'm'){ muted = !muted; saveAudioPrefs(); } else if (k === 'n'){ musicOn = !musicOn; saveAudioPrefs(); } return; }
+  if (run.td && tdKey(e)) return;
   keys[e.key.toLowerCase()] = true;
   const n = parseInt(e.key);
   if (n >= 1 && n <= STATS.length) doUpgrade(n-1);
@@ -686,13 +691,14 @@ function padPoll(){
   pad.prev = gp.buttons.map(b => b.pressed);
 }
 const usePad = () => pad.on && pad.last > mouse.t;
-addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now(); });
+addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now(); if (run.td && state === 'play') tdPtrMove(e.clientX, e.clientY); });
 addEventListener('mousedown', e => {
   const b = hitButton(e.clientX, e.clientY);
   if (b){ try { sfx('uiclick', .8); } catch(e){} b.fn(); mouse.down = false; return; }
+  if (state === 'play' && run.td && e.button === 0 && tdPtrDown(e.clientX, e.clientY)) return;
   if (state === 'play') mouse.down = true;
 });
-addEventListener('mouseup', () => mouse.down = false);
+addEventListener('mouseup', e => { mouse.down = false; if (run.td) tdPtrUp(e.clientX, e.clientY); });
 
 // ---------- Controles táctiles ----------
 
@@ -708,6 +714,7 @@ cv.addEventListener('touchstart', e => {
   for (const t of e.changedTouches){
     const b = hitButton(t.clientX, t.clientY);
     if (b){ if (b.lab) continue; try { sfx('uiclick', .8); } catch(e){} b.fn(); continue; }
+    if (state === 'play' && run.td && tdPtrDown(t.clientX, t.clientY, t.identifier)) continue;
     if (player.dead || state !== 'play') continue;
     const st = t.clientX < W/2 ? moveStick : aimStick;
     if (st.id === null){ st.id = t.identifier; st.ox = st.x = t.clientX; st.oy = st.y = t.clientY; }
@@ -716,13 +723,14 @@ cv.addEventListener('touchstart', e => {
 cv.addEventListener('touchmove', e => {
   e.preventDefault();
   if (state === 'tree' && treeTouchY !== null){ const y = e.changedTouches[0].clientY; treeScroll += y - treeTouchY; treeTouchY = y; return; }
+  if (run.td) for (const t of e.changedTouches) tdPtrMove(t.clientX, t.clientY, t.identifier);
   for (const t of e.changedTouches) for (const st of [moveStick, aimStick]) if (st.id === t.identifier){
     st.x = t.clientX; st.y = t.clientY;
     const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy);
     if (d > STICK_R * 1.8){ st.ox = st.x - dx/d*STICK_R*1.8; st.oy = st.y - dy/d*STICK_R*1.8; } // el joystick sigue al dedo
   }
 }, {passive: false});
-function endTouch(e){ e.preventDefault(); for (const t of e.changedTouches) for (const st of [moveStick, aimStick]) if (st.id === t.identifier) st.id = null; }
+function endTouch(e){ e.preventDefault(); if (run.td) for (const t of e.changedTouches) tdPtrUp(t.clientX, t.clientY, t.identifier); for (const t of e.changedTouches) for (const st of [moveStick, aimStick]) if (st.id === t.identifier) st.id = null; }
 cv.addEventListener('touchend', endTouch, {passive: false});
 cv.addEventListener('touchcancel', endTouch, {passive: false});
 addEventListener('contextmenu', e => e.preventDefault());
@@ -1036,10 +1044,11 @@ function shieldStep(){
 }
 function derived(t){
   const u = t.up, cc = CLASSES[t.cls || 'base'];
-  const isE = t !== player && !t.boss && !t.remote, D = DIFFS[diffId], pf = partFactors(t), mm = 1 + (u.mast || 0)*.045;
-  return {maxHp: mm * (100 + u.maxHp*25) * (cc.hp || 1) * (isE ? D.eHp * (1 + adaptK()*.04) : 1), dmg: mm * (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6) * pf.w / mm, acc: mm * (0.45 + u.move*0.05) * (cc.mv || 1) * pf.e, regen: 0.02 + u.regen*0.03};
+  const isE = t !== player && !t.boss && !t.remote && !(t.fixed && t.tm === 'a'), D = DIFFS[diffId], pf = partFactors(t), mm = 1 + (u.mast || 0)*.045;
+  return {maxHp: mm * (100 + u.maxHp*25) * (cc.hp || 1) * (t.hpx || 1) * (isE ? D.eHp * (1 + adaptK()*.04) : 1), dmg: mm * (10 + u.bdmg*4) * (isE ? D.eDmg : 1), spd: 11 + u.bspd*1.2, reload: Math.max(4, 16 - u.reload*1.6) * pf.w / mm, acc: mm * (0.45 + u.move*0.05) * (cc.mv || 1) * pf.e, regen: 0.02 + u.regen*0.03};
 }
 function gainXp(t, n){
+  if (t.fixed) return;
   if (t === player) n = Math.max(1, Math.round(n * DIFFS[diffId].xp));
   if (t.xpBoost > 0) n *= 2;
   t.xp += n; t.score += n;
@@ -1123,6 +1132,7 @@ function allTargets(owner){
     for (const e of enemies) if (e !== owner && !friend(owner, e)) out.push(e);
     for (const B of bosses) if (B !== owner) out.push(B);
     for (const sh of shapes) out.push(sh);
+    if (run.td) for (const st of structs) if (st.hp > 0 && !friend(owner, st)) out.push(st);
   }
   _targetCache.set(owner, out);
   return out;
@@ -1309,7 +1319,7 @@ function aiStep(e){
     e.think = A.think + ((Math.random()*4)|0);
     let best = null, bd = 760, threat = null, td = 520;
     const others = [player, ...enemies.filter(o => o !== e)].filter(o => !o.dead && !friend(e, o) && !(o.cloaked && Math.hypot(o.x - e.x, o.y - e.y) > 190));
-    const cands = [...shapes.filter(s => !s.crasher || Math.hypot(s.x-e.x, s.y-e.y) < 380), ...others, ...(e.level >= (A.smart > .6 ? 10 : 12) ? bosses : [])];
+    const cands = [...shapes.filter(s => !s.crasher || Math.hypot(s.x-e.x, s.y-e.y) < 380), ...(run.td ? structs.filter(st => st.hp > 0 && !friend(e, st)) : []), ...others, ...(e.level >= (A.smart > .6 ? 10 : 12) ? bosses : [])];
     for (const c of cands){
       const dist = Math.hypot(c.x-e.x, c.y-e.y), tank = !c.sides;
       let w = dist * (c.sides ? 1 : c.crasher ? .6 : 0.8 - A.hunt*.3) * (c.level > e.level + (A.smart > .5 ? 2 : 4) ? (A.smart > .5 ? 2.4 : 1.8) : 1);
@@ -1322,7 +1332,7 @@ function aiStep(e){
       if (dist < td && danger){ td = dist; threat = c; }
     }
     e.target = best; e.threat = threat; e.aimBias = rand(-A.err, A.err); e.strafe = A.smart > .5 && Math.random() < .5 ? -1 : 1;
-    if (!best){ if (run.mode === 'equipos'){ const B = teamBase(e.tm === 'a' ? 'b' : 'a'); e.wander = Math.atan2(B.y - e.y, B.x - e.x) + rand(-.5, .5); } else e.wander += rand(-1,1); }
+    if (!best){ if (run.mode === 'equipos' || run.td){ const hold = run.td && e.tm === 'a' && run.td.stance === 'def', B = hold ? run.td.rally : teamBase(e.tm === 'a' ? 'b' : 'a'); e.hold = hold && Math.hypot(B.x - e.x, B.y - e.y) < 150; e.wander = Math.atan2(B.y - e.y, B.x - e.x) + rand(-.5, .5); } else e.wander += rand(-1,1); }
     e.seek = null;
     if (A.pick > 0){ let bp = null, bdist = (e.hp < e.maxHp*.7 ? 650 : 300) * A.pick;
       for (const p of pickups){ if (p.life <= 0 || (p.type === 'heal' && e.hp > e.maxHp*.8)) continue; const dd = Math.hypot(p.x - e.x, p.y - e.y); if (dd < bdist){ bdist = dd; bp = p; } }
@@ -1357,7 +1367,7 @@ function aiStep(e){
     else if (dist > hiR){ mx = dx0/dist; my = dy0/dist; } else if (dist < loR){ mx = -dx0/dist; my = -dy0/dist; }
     else { mx = -dy0/dist*0.6*st; my = dx0/dist*0.6*st; }
     if (dist < A.engage && los) shoot(e);
-  } else { mx = Math.cos(e.wander)*.5; my = Math.sin(e.wander)*.5; e.angle = e.wander; }
+  } else { const hs = e.hold ? .06 : .5; mx = Math.cos(e.wander)*hs; my = Math.sin(e.wander)*hs; e.angle = e.wander; }
   // esquivar balas
   if (A.dodge > 0 && !((CLASSES[e.cls || 'base'].pref || 999) < 250)){
     if (((e.dgT = (e.dgT || 0) + 1) & 1) === 0){
@@ -1390,15 +1400,16 @@ const enemyRespawns = [];
 function killTank(t, killer){
   if (t.boss){ killBoss(t, killer); return; }
   if (t.dummy){ boom(t.x, t.y, '#9aa5c4', 22); ring(t.x, t.y, '#9aa5c4', 90, 5); sfx('boom', .5); enemies.splice(enemies.indexOf(t), 1); return; }
+  if (t.fixed) tdUnitDown(t, killer);
   if (run.mode !== 'tutorial' && run.mode !== 'lab') feed(killer && killer !== t ? (killer.name || '?') + ' eliminó a ' + t.name : t.name + ' cayó', killer === player || t === player);
   boom(t.x, t.y, t.color, 30); wreck(t.x, t.y, t.color, 12, t.r*.5); if (killer === player || t === player) fxBurst(t.x, t.y, t.color); ring(t.x, t.y, t.color, 130, 6); sfx('boom', t === player ? 1 : .7); addShake(t === player ? 20 : 8);
   if (killer) gainXp(killer, 30 + t.level * 20);
   if (run.mode === 'equipos' && run.tk && t.tm){ const kt = killer && killer.tm && killer !== t ? killer.tm : (t.tm === 'a' ? 'b' : 'a'); if (kt !== t.tm) run.tk[kt]++; if (t === player) run.rez = 0; }
-  if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (!t.remote && t.cls && t.cls !== 'base') unlockShip(t.cls); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
+  if (killer === player){ player.kills++; if (run.mode !== 'tutorial'){ bump('kills'); dstat('kills'); } unlock('primera'); if (!t.remote && !t.fixed && t.cls && t.cls !== 'base') unlockShip(t.cls); if (aiId === 'maestro' || t.ai === 'maestro'){ bump('kmaestro'); achCheck(); } }
   if (t === player){ player.dead = true; player.deadScore = player.score; player.deadTime = player.time; if (run.mode === 'infinito') settle(); if (run.mode === 'infinito' && player.score > bestScore){ bestScore = player.score; player.newBest = true; try { localStorage.setItem('ns_best', bestScore); } catch(e){} } else player.newBest = false; return; }
-  dropPickup(t.x, t.y); NET.pushEv({k: 'boom', x: t.x, y: t.y, c: t.color});
+  if (!run.td) dropPickup(t.x, t.y); NET.pushEv({k: 'boom', x: t.x, y: t.y, c: t.color});
   if (t.remote){ t.dead = true; t.respT = run.mode === 'equipos' ? 240 : 150; t.hp = 0; for (let j = drones.length-1; j >= 0; j--) if (drones[j].owner === t) drones.splice(j, 1); return; }
-  enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab') enemyRespawns.push(90);
+  enemies.splice(enemies.indexOf(t), 1); if (run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && !run.td) enemyRespawns.push(90);
 }
 function nearestTarget(b, range, prefTanks){
   let best = null, bd = range;
@@ -1487,6 +1498,7 @@ function stepBullets(){
         if (b.life <= 0) break;
       }
     }
+    if (run.td && b.life > 0) tdBulletHit(b);
   }
   // explosiones de misiles al terminar su vida
   for (const b of bullets) if (b.life <= 0 && b.kind === 'missile' && !b.boomed && !b.noBoom){ b.boomed = true; explodeAt(b.x, b.y, b.aoe, b.dmg*.8, b.owner, '#ffb347'); }
@@ -1700,6 +1712,7 @@ function modeStep(){
   if (m === 'tutorial'){ tutStep(); return; }
   if (m === 'lab'){ labStep(); return; }
   if (m === 'equipos'){ teamStep(); return; }
+  if (m === 'td' || m === 'tdc'){ tdStep(); return; }
   if (player.dead){ if (!run.endAt) run.endAt = 90; else if (--run.endAt <= 0) finishRun(false); return; }
   if (m === 'oleadas'){ waveStep(); return; }
   if (m === 'reloj'){ if (run.t >= MODES.reloj.dur) finishRun(true); }
@@ -1746,6 +1759,8 @@ function finishRun(win){
     const d = run.tk.a - run.tk.b; win = run.tk.a >= run.tkTarget; stars = win ? 1 + (d >= 10 ? 1 : 0) + (pl.kills >= 8 ? 1 : 0) : 0;
     title = win ? '¡VICTORIA DEL EQUIPO AZUL!' : 'DERROTA'; sub = 'Azul ' + run.tk.a + ' · Rojo ' + run.tk.b + ' · tus bajas ' + pl.kills;
     if (win){ unlock('equipos'); if (!records.equipos || run.t < records.equipos){ records.equipos = run.t; isNew = true; } }
+  } else if (m === 'td' || m === 'tdc'){
+    const R = tdResult(win); win = R.stars > 0; stars = R.stars; isNew = R.isNew; title = R.title; sub = R.sub;
   } else if (m === 'oleadas'){
     const wv = Math.max(0, run.wave - (run.wstate === 'fight' ? 1 : 0)); win = wv >= 10; stars = wv >= 15 ? 3 : wv >= 10 ? 2 : wv >= 5 ? 1 : 0;
     title = wv >= 15 ? '¡LEYENDA!' : 'FIN DE LA RESISTENCIA'; sub = 'Oleadas superadas: ' + wv; run.wavesDone = wv;
@@ -1805,7 +1820,7 @@ function mineStep(){
   }
 }
 function updateEvents(){
-  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas' || run.mode === 'lab' || run.mode === 'equipos') return;
+  if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas' || run.mode === 'lab' || run.mode === 'equipos' || run.td) return;
   if (!activeEvent){
     if (--eventTimer <= 0){
       const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && (bosses.length || run.mode === 'infinito')));
@@ -1863,7 +1878,7 @@ function update(){
   _targetCache.clear();
   stepFx();
   if (!player.dead){ player.time++; if (player.time % 60 === 0) secTick(); if (player.shield > 0) player.shield--; if (player.rapid > 0) player.rapid--; if (player.xpBoost > 0) player.xpBoost--; }
-  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'equipos' && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
+  if (--crashTimer <= 0){ crashTimer = Math.max(60, (260 - player.level*6) / DIFFS[diffId].crash); const n = shapes.filter(s => s.crasher).length; if (!player.dead && run.mode !== 'ultimo' && run.mode !== 'oleadas' && run.mode !== 'lab' && run.mode !== 'equipos' && !run.td && run.mode !== 'tutorial' && player.level >= 2 && n < Math.min(14, 3 + player.level*.7)) spawnCrasher(); }
   updateEvents(); shieldStep(); for (const t of [player, ...enemies]) if (!t.dead && !t.dummy){ turretStep(t); boltStep(t); }
   powerStep();
   trailStep();
@@ -2052,7 +2067,7 @@ function deepTiles(){
 function drawDeep(){
   const d = deepTiles();
   for (const [img, par, al] of [[d.neb, .06, 1], [d.pla, .13, 1], [d.st, .75, .8]]){
-    const n = img.width, ox = -((((player.x*par) % n) + n) % n), oy = -((((player.y*par) % n) + n) % n); ctx.globalAlpha = al;
+    const F = camFocus(), n = img.width, ox = -((((F.x*par) % n) + n) % n), oy = -((((F.y*par) % n) + n) % n); ctx.globalAlpha = al;
     for (let x = ox; x < W; x += n) for (let y = oy; y < H; y += n) ctx.drawImage(img, x, y);
   }
   ctx.globalAlpha = 1;
@@ -2061,11 +2076,11 @@ function draw(){
   ctx.fillStyle = MAP.bg; ctx.fillRect(0, 0, W, H);
   drawDeep();
   { const tile = dustTile();
-    for (const [par, al, shift] of [[.4, 1, 0]]){ ctx.globalAlpha = al; const ox = -((((player.x*par + shift) % 512) + 512) % 512), oy = -((((player.y*par + shift*.6) % 512) + 512) % 512);
+    for (const [par, al, shift] of [[.4, 1, 0]]){ ctx.globalAlpha = al; const F = camFocus(), ox = -((((F.x*par + shift) % 512) + 512) % 512), oy = -((((F.y*par + shift*.6) % 512) + 512) % 512);
       for (let x = ox; x < W; x += 512) for (let y = oy; y < H; y += 512) ctx.drawImage(tile, x, y); }
     ctx.globalAlpha = 1; }
   const zt = Math.max(.6, 1 - (player.level-1)*.014 - (player.r-26)*.004); zoom += (zt - zoom) * .03;
-  const viewW = W/zoom, viewH = H/zoom, camX = player.x - viewW/2, camY = player.y - viewH/2;
+  const viewW = W/zoom, viewH = H/zoom, CF = camFocus(), camX = CF.x - viewW/2, camY = CF.y - viewH/2; CAMV = {x: camX, y: camY, z: zoom};
   const vis = (x, y, r) => x + r > camX && x - r < camX + viewW && y + r > camY && y - r < camY + viewH;
   const sx = (Math.random()-.5)*shake, sy = (Math.random()-.5)*shake;
   ctx.save(); ctx.translate(W/2 + sx, H/2 + sy); ctx.scale(zoom, zoom); ctx.translate(-player.x, -player.y);
@@ -2184,6 +2199,7 @@ function draw(){
   ctx.globalAlpha = 1;
   for (const B of bosses) drawBoss(B);
   drawMeteors(); drawEventObjs();
+  if (run.td) tdDrawWorld(vis);
   for (const e of enemies) if (vis(e.x, e.y, e.r + 120)) drawTank(e);
   if (!player.dead) drawTank(player);
   for (const r of rings){ if (!vis(r.x, r.y, r.max + 10)) continue; ctx.globalAlpha = Math.max(0, r.life); ctx.strokeStyle = r.color; ctx.lineWidth = r.w; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke(); if (r.max < 90){ ctx.globalAlpha = Math.max(0, r.life)*.1; ctx.fillStyle = r.color; ctx.fill(); } }
@@ -2205,6 +2221,7 @@ function draw(){
   }
   // ================= HUD (v14: estilo videojuego) =================
   uiButtons = [];
+  if (run.mode === 'tdc' && run.td){ tdHud(); return; }
   const T = touchMode, nowMs = performance.now(), pl = player;
   // viñeta + alerta de vida baja
   { const vg = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*.42, W/2, H/2, Math.max(W,H)*.8); vg.addColorStop(0, 'rgba(0,0,12,0)'); vg.addColorStop(1, 'rgba(0,0,12,.5)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
@@ -2332,11 +2349,12 @@ function draw(){
   } else if (run.mode !== 'infinito'){
     const M = MODES[run.mode], pw2 = 214, px2 = narrowHud ? 8 : W/2 - pw2/2, py2 = narrowHud ? (T ? 60 : 84) : 12;
     panel(px2, py2, pw2, 28, 10, M.col + '99'); ctx.fillStyle = M.col; ctx.beginPath(); ctx.arc(px2 + 14, py2 + 14, 4, 0, 7); ctx.fill();
-    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO', oleadas: 'OLEADAS', lab: 'LAB', equipos: 'EQUIPOS'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
+    label({reloj: 'RELOJ', jefes: 'JEFES', ultimo: 'ÚLTIMO', oleadas: 'OLEADAS', lab: 'LAB', equipos: 'EQUIPOS', td: 'TOWER DEFENSE'}[run.mode], px2 + 26, py2 + 18, 'bold 10px system-ui', '#d0d8ea', 'left', 0);
     let v = '', vc = '#fff';
     if (run.mode === 'reloj'){ const left = Math.max(0, M.dur - run.t); v = fmtTime(left + 59); vc = left < 60*30 ? (Math.floor(run.t/15)%2 ? '#ff5f6d' : '#fff') : '#ffd84a'; }
     else if (run.mode === 'equipos'){ v = ''; ctx.font = 'bold 14px system-ui'; label(run.tk.a, px2 + pw2 - 92, py2 + 20, 'bold 15px system-ui', TEAM_COL.a, 'right', 0); label('/' + run.tkTarget, px2 + pw2 - 90, py2 + 20, '10px system-ui', '#8d9ab4', 'left', 0); label(run.tk.b, px2 + pw2 - 38, py2 + 20, 'bold 15px system-ui', TEAM_COL.b, 'right', 0); label('/' + run.tkTarget, px2 + pw2 - 36, py2 + 20, '10px system-ui', '#8d9ab4', 'left', 0); }
     else if (run.mode === 'lab'){ v = CLASSES[player.cls].name; vc = '#ff9d4a'; }
+    else if (run.mode === 'td'){ v = player.dead ? 'REAPARECES ' + Math.ceil((run.td.rez || 0)/60) + 's' : 'OLEADA ' + run.td.wave; vc = '#ffb8ec'; }
     else if (run.mode === 'oleadas'){ v = run.wstate === 'rest' ? 'DESCANSO ' + Math.ceil(run.wcd/60) + 's' : run.wave ? 'OLA ' + run.wave + ' · ' + waveLeft() : 'PREPARADO'; vc = run.wstate === 'rest' ? '#4ff0a8' : '#ffd84a'; }
     else if (run.mode === 'jefes'){ v = bosses.length ? 'JEFE ' + Math.min(run.bossesDone + 1, 5) + '/5' : run.bossesDone >= 5 ? '¡TODOS!' : 'JEFE ' + (run.bossesDone + 1) + ' EN ' + Math.ceil(run.bossCd/60) + 's'; vc = '#ff8f9a'; }
     else { const Z = run.zone, wait = Math.ceil((60*25 - run.t)/60); v = 'VIVOS ' + (enemies.length + (player.dead ? 0 : 1)) + (wait > 0 ? '' : ' · ZONA'); vc = wait > 0 ? '#d9c4ff' : '#ff8fe0'; if (wait > 0) label('zona en ' + wait + 's', px2 + pw2 - 10, py2 + 18, '10px system-ui', '#b4bfd6', 'right', 0); }
@@ -2390,6 +2408,7 @@ function draw(){
     if (activeEvent && activeEvent.kind === 'colapso'){ ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx + activeEvent.cx/WORLD*m, my + activeEvent.cy/WORLD*m, activeEvent.R/WORLD*m, 0, 7); ctx.stroke(); }
     for (const B of bosses){ ctx.fillStyle = B.color; ctx.beginPath(); ctx.arc(mx + B.x/WORLD*m, my + B.y/WORLD*m, 5, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }
     for (const e of enemies){ ctx.fillStyle = e.tm ? TEAM_COL[e.tm] : e.color; ctx.beginPath(); ctx.arc(mx + e.x/WORLD*m, my + e.y/WORLD*m, 2.2, 0, 7); ctx.fill(); }
+    if (run.td) tdMini(mx, my, m);
     const vw = W/zoom/WORLD*m, vh = H/zoom/WORLD*m; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.strokeRect(mx + pl.x/WORLD*m - vw/2, my + pl.y/WORLD*m - vh/2, vw, vh);
     ctx.fillStyle = paintCol(); ctx.beginPath(); ctx.arc(mx + pl.x/WORLD*m, my + pl.y/WORLD*m, 3.5, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.restore();
@@ -2405,10 +2424,11 @@ function draw(){
     rewardLine(W/2, y0 + 190, 17);
     uiButtons = []; btn(W/2 - 120, y0 + chh - 62, 240, 48, touchMode ? 'REAPARECER' : 'REAPARECER (ENTER)', respawn, {font: 17});
   }
+  if (run.mode === 'td' && run.td) tdHud();
 }
 
 function drawSticks(){
-  if (!touchMode) return;
+  if (!touchMode || run.mode === 'tdc') return;
   const dr = (st, col, hint) => {
     if (st.id === null){
       if (st === moveStick && player.points > 0) return;
@@ -3043,6 +3063,8 @@ function modeIcon(id, x, y, r, col){
   else if (id === 'reloj'){ ctx.beginPath(); ctx.arc(0, 1, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 1); ctx.lineTo(0, -r*.6); ctx.moveTo(0, 1); ctx.lineTo(r*.5, r*.25); ctx.moveTo(-r*.3, -r - 4); ctx.lineTo(r*.3, -r - 4); ctx.stroke(); }
   else if (id === 'equipos'){ for (const [sx, c] of [[-1, '#35b7ff'], [1, '#ff5f6d']]){ ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(sx*r*.55, -r*.35, r*.32, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(sx*r*.55, r*.75, r*.62, Math.PI*1.1, Math.PI*1.9); ctx.stroke(); } }
   else if (id === 'lab'){ ctx.beginPath(); ctx.moveTo(-r*.35, -r); ctx.lineTo(-r*.35, -r*.2); ctx.lineTo(-r, r*.8); ctx.lineTo(r, r*.8); ctx.lineTo(r*.35, -r*.2); ctx.lineTo(r*.35, -r); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r*.5, -r); ctx.lineTo(r*.5, -r); ctx.moveTo(-r*.6, r*.35); ctx.lineTo(r*.6, r*.35); ctx.stroke(); }
+  else if (id === 'td'){ ctx.beginPath(); for (let i = 0; i < 6; i++){ const a = i*Math.PI/3; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a)*r, Math.sin(a)*r); } ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r*.36, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(r*.2, -r*.2); ctx.lineTo(r*1.1, -r*.75); ctx.stroke(); }
+  else if (id === 'tdc'){ ctx.beginPath(); ctx.arc(0, 0, r*.8, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r*1.15, 0); ctx.lineTo(-r*.4, 0); ctx.moveTo(r*.4, 0); ctx.lineTo(r*1.15, 0); ctx.moveTo(0, -r*1.15); ctx.lineTo(0, -r*.4); ctx.moveTo(0, r*.4); ctx.lineTo(0, r*1.15); ctx.stroke(); ctx.fillRect(-r*.16, -r*.16, r*.32, r*.32); }
   else if (id === 'oleadas'){ for (let k = 0; k < 3; k++){ ctx.beginPath(); for (let i = 0; i <= 16; i++){ const x = -r*1.2 + i/16*r*2.4; ctx[i ? 'lineTo' : 'moveTo'](x, (k - 1)*r*.65 + Math.sin(i/16*12.5 + k)*r*.22); } ctx.stroke(); } }
   else if (id === 'jefes'){ ctx.beginPath(); ctx.moveTo(-r, r*.7); ctx.lineTo(-r, -r*.6); ctx.lineTo(-r*.5, -r*.05); ctx.lineTo(0, -r*.9); ctx.lineTo(r*.5, -r*.05); ctx.lineTo(r, -r*.6); ctx.lineTo(r, r*.7); ctx.closePath(); ctx.globalAlpha = .22; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); }
   else { ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r*.5, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 7); ctx.fill(); ctx.beginPath(); for (let k = 0; k < 4; k++){ const a = k*Math.PI/2; ctx.moveTo(Math.cos(a)*r*.8, Math.sin(a)*r*.8); ctx.lineTo(Math.cos(a)*(r + 6), Math.sin(a)*(r + 6)); } ctx.stroke(); }
@@ -3440,7 +3462,7 @@ async function forceUpdate(){
   try {
     if ('serviceWorker' in navigator){ for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); }
     if (window.caches){ for (const k of await caches.keys()) await caches.delete(k); }
-    await Promise.all(['./', 'index.html', 'game.js', 'i18n_en.js', 'net.js', 'sw.js', 'manifest.webmanifest'].map(f => fetch(f, {cache: 'reload'}).catch(() => null)));
+    await Promise.all(['./', 'index.html', 'game.js', 'td.js', 'i18n_en.js', 'net.js', 'sw.js', 'manifest.webmanifest'].map(f => fetch(f, {cache: 'reload'}).catch(() => null)));
   } catch(e){}
   location.reload();
 }

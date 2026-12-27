@@ -12,6 +12,7 @@ Requisitos: `npm i -D playwright` (y `npx playwright install chromium`). Ejecuta
 | `play60.js` | Piloto automático en 6 modos (~14.000 pasos), mide fin de partida y rendimiento |
 | `m18, a19, u20, t34, l31, o30` | Regresión histórica (mecánicas, logros, interfaz, tutorial, laboratorio, modos) |
 | `on47.js`, `tm56.js` | Online y equipos online (requieren `PORT=8099 node ../server.js` en marcha y URL `http://localhost:8099`) |
+| `td_sim.js` | Simula partidas de TD Comandante con un bot de construcción en 3 dificultades (fin de partida, oleada alcanzada) |
 | `bal52b.js` | Duelos 1v1 con semilla para equilibrar naves (escribe `bal_M.json`) |
 
 Nota: el piloto automático es torpe (muere mucho); sirve para detectar errores, no para medir diversión.

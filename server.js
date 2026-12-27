@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
 const PORT = +process.env.PORT || 8080, ROOT = __dirname, MAX_PLAYERS = 8;
 const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.md': 'text/plain; charset=utf-8'};
-const PUBLIC = new Set(['index.html', 'game.js', 'net.js', 'i18n_en.js', 'manifest.webmanifest', 'sw.js']);
+const PUBLIC = new Set(['index.html', 'game.js', 'td.js', 'net.js', 'i18n_en.js', 'manifest.webmanifest', 'sw.js']);
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || '/').split('?')[0]); if (p === '/') p = '/index.html';
   if (p === '/health'){ res.writeHead(200, {'content-type': 'application/json'}); res.end(JSON.stringify({ok: true, rooms: rooms.size, version: require('./package.json').version})); return; }
