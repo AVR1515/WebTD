@@ -1,4 +1,4 @@
-// WebTD v2.1.0 (build 66): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
+// WebTD v2.2.0 (build 67): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.1.0', VERSION_TAG = 'v' + VERSION, BUILD = 66;
+const VERSION = '2.2.0', VERSION_TAG = 'v' + VERSION, BUILD = 67;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -779,15 +779,19 @@ function noise(dur, vol=.3, lp=2000, delay=0){
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t+dur);
   src.connect(f); f.connect(g); g.connect(master); src.start(t); src.stop(t+dur+.02);
 }
-const lastSfx = {};
+const lastSfx = {}, sfxRecent = [];
+const SFX_GAP = {hit: 70, shoot: 80, heavy: 80, scatter: 85, snipe: 110, rail: 130, cannon: 130, missile: 90, drone: 110, zap: 85, bolt: 95, tick: 70, bounce: 90, well: 120, pop: 40};
+const SFX_KEEP = new Set(['boom', 'level', 'evolve', 'boss', 'hurt', 'ready', 'alert', 'lowhp', 'upgrade', 'uiclick', 'uihover', 'implode', 'abil']);
 function weaponSfx(c){
   if (c._sfx) return c._sfx;
   return c._sfx = (c.chain || c.bolt) ? 'zap' : (c.pierce || 0) >= 3 ? 'rail' : c.big ? 'cannon' : c.dm > 2 ? 'snipe' : c.barrels.length >= 3 ? 'scatter' : c.dm > 1.6 ? 'heavy' : 'shoot';
 }
 function sfx(name, vol = 1){
   if (!AC || muted) return;
-  const now = performance.now();
-  if (lastSfx[name] && now - lastSfx[name] < (name==='hit'?40:name==='shoot'?25:name==='drone'?60:name==='zap'?50:name==='bolt'?50:name==='tick'?60:name==='scatter'?30:name==='bounce'?60:0)) return;
+  const now = performance.now(), gap0 = SFX_GAP[name] || 0, since = now - (lastSfx[name] || -1e9);
+  if (since < gap0) return;
+  if (!SFX_KEEP.has(name)){ while (sfxRecent.length && now - sfxRecent[0] > 120) sfxRecent.shift(); if (sfxRecent.length >= 6) return; sfxRecent.push(now); }
+  if (gap0 && since < gap0*2.6) vol *= .6;   // fuego sostenido: más suave y constante, sin apilar sonidos
   lastSfx[name] = now;
   switch(name){
     case 'uihover': tone(1500, 1900, .035, 'sine', .035*vol); break;
@@ -943,13 +947,13 @@ Object.assign(CLASSES, {
   vampiro:  {name:'Vampiro', rl:.85, dm:.8, sp:1.1, rad:8, steal:.45, barrels:[B(-10,34,16), B(10,34,16,0,6)]},
   bumeran:  {name:'Búmeran', rl:1.7, dm:1.5, sp:1.25, rad:12, boom:36, pierce:999, barrels:[B(0,34,22)]},
   sombra:   {name:'Sombra', rl:2, dm:2.1, sp:1.9, rad:9, cloak:1, hp:.9, barrels:[B(0,62,13)]},
-  inferno:  {name:'Inferno', pref:190, rl:.2, dm:.34, sp:.9, rad:13, flame:1, hp:2.1, mv:1.1, pierce:999, barrels:[B(0,30,30)]},
-  minador:  {name:'Minador', pref:150, rl:2.1, dm:1.5, sp:.5, rad:12, mine:1, hp:1.3, mv:.9, barrels:[B(0,26,34)]},
+  inferno:  {name:'Inferno', pref:280, rl:.2, dm:.34, sp:1.3, rad:13, flame:1, hp:2.1, mv:1.1, pierce:999, barrels:[B(0,30,30)]},
+  minador:  {name:'Minador', pref:260, rl:2.1, dm:1.5, sp:.5, rad:12, mine:1, hp:1.3, mv:.9, barrels:[B(0,26,34)]},
   glacial:  {name:'Glacial', rl:1.0, dm:.85, sp:1.2, rad:10, frost:1, barrels:[B(-9,34,14,.07), B(9,34,14,-.07)]},
   espinas:  {name:'Espinas', rl:.9, dm:.65, sp:.9, rad:8, thorns:.5, hp:1.8, mv:.9, barrels:[B(0,28,14,-.5), B(0,30,14,0), B(0,28,14,.5)]},
   marcador: {name:'Marcador', pref:320, rl:1.15, dm:1.15, sp:1.7, rad:9, mark:1, barrels:[B(0,56,12)]},
   impacto:  {name:'Impacto', rl:1.0, dm:3, sp:1.2, rad:17, hp:1.5, push:1, barrels:[B(0,30,28)]},
-  laser:    {name:'Láser', pref:380, rl:.38, dm:.42, sp:1, beam:{len:560}, barrels:[B(0,40,16)]},
+  laser:    {name:'Láser', pref:460, rl:.38, dm:.42, sp:1, beam:{len:700}, barrels:[B(0,40,16)]},
 });
 // v52: equilibrio (multiplicador de daño por clase final, medido en duelos 1v1). Se aplica DESPUÉS de definir todas las clases.
 const BAL = {"rail":0.784,"artillera":0.35,"octo":1.005,"tempest":1.008,"titan":0.565,"rapaces":0.917,"halo":1.389,"cascada":0.887,"espejo":1.038,"horizonte":1.812,"fulgor":0.896,"vampiro":1.3,"bumeran":2.099,"sombra":1.183,"inferno":1.166,"minador":2.121,"laser":0.374,"glacial":0.924,"marcador":1.196};
@@ -1229,22 +1233,22 @@ function shoot(t){
     if (c.missile){ fireMissile(t, bx, by, ang, c.missile, d.dmg * c.dm, c.rad); continue; }
     if (c.beam){ fireBeam(t, bx, by, ang, c.beam.len, d.dmg * c.dm); continue; }
     const sp = d.spd * c.sp * (1 + (br.sp ? rand(-.08,.08) : 0));
-    const b = {x: bx, y: by, vx: fx*sp + t.vx*.5, vy: fy*sp + t.vy*.5, life: c.big ? 110 : c.sp > 1.5 ? 70 : 80, r: c.rad || (c.dm > 2 ? 11 : 9), dmg: d.dmg * c.dm, owner: t, col: t.color, pierce: c.pierce || 0, age: 0};
+    const b = {x: bx, y: by, vx: fx*sp + t.vx*.5, vy: fy*sp + t.vy*.5, life: c.big ? 110 : c.sp > 1.5 ? 70 : Math.max(80, Math.ceil(850/(11*c.sp))), r: c.rad || (c.dm > 2 ? 11 : 9), dmg: d.dmg * c.dm, owner: t, col: t.color, pierce: c.pierce || 0, age: 0};
     if (c.bounce){ b.bounce = c.bounce; b.growth = c.growth || 1; b.life = 150; b.prism = 1; }
     if (c.chain){ b.chain = c.chain.n; b.range = c.chain.range; b.slow = c.chain.slow; b.life = 60; }
     if (c.steal) b.steal = c.steal;
-    if (c.frost){ b.frost = 1; b.life = 70; } if (c.mark) b.mark = 1; if (c.push){ b.push = 1; b.life = 70; } if (c.thorns) b.life = 38;
+    if (c.frost){ b.frost = 1; b.life = 70; } if (c.mark) b.mark = 1; if (c.push){ b.push = 1; b.life = 70; } if (c.thorns) b.life = 52;
     if (c.boom){ b.boom = c.boom; b.life = 260; }
-    if (c.flame){ b.kind = 'flame'; b.life = 34; b.burn = 1; b.r = c.rad * (.8 + Math.random()*.5); const sp2 = d.spd * c.sp; const a2 = ang + rand(-.16, .16); b.vx = Math.cos(a2)*sp2 + t.vx*.5; b.vy = Math.sin(a2)*sp2 + t.vy*.5; }
+    if (c.flame){ b.kind = 'flame'; b.life = 42; b.ml = 42; b.burn = 1; b.r = c.rad * (.8 + Math.random()*.5); const sp2 = d.spd * c.sp; const a2 = ang + rand(-.16, .16); b.vx = Math.cos(a2)*sp2 + t.vx*.5; b.vy = Math.sin(a2)*sp2 + t.vy*.5; }
     if (c.mine){
       if (bullets.reduce((n, x) => n + (x.kind === 'mine' && x.owner === t ? 1 : 0), 0) >= 6){ let o = null; for (const x of bullets) if (x.kind === 'mine' && x.owner === t && (!o || x.age > o.age)) o = x; if (o) o.life = 0; }
-      b.kind = 'mine'; b.life = 1500; b.noHit = true; b.pierce = 0; b.R = 105; b.armT = 45; b.sfx = 1; }
+      b.kind = 'mine'; b.life = 1500; b.noHit = true; b.pierce = 0; b.R = 105; b.armT = 45; b.sfx = 1; b.vx = fx*20 + t.vx*.5; b.vy = fy*20 + t.vy*.5; }
     if (c.cloak && t.cloaked){ b.dmg *= 2.4; b.amb = 1; t.quiet = 0; t.cloaked = false; }
     if (c.cloak) t.quiet = 0;
-    if (c.well){ b.kind = 'well'; b.R = c.well.R; b.life = c.well.life; b.pull = c.well.pull; b.implode = c.well.implode; b.spin = c.well.spin; b.noHit = true; b.pierce = 0; b.dmg = d.dmg * c.dm; }
+    if (c.well){ b.vx *= 2.4; b.vy *= 2.4; b.kind = 'well'; b.R = c.well.R; b.life = c.well.life; b.pull = c.well.pull; b.implode = c.well.implode; b.spin = c.well.spin; b.noHit = true; b.pierce = 0; b.dmg = d.dmg * c.dm; }
     bullets.push(b);
   }
-  t.vx -= Math.cos(t.angle) * 0.6; t.vy -= Math.sin(t.angle) * 0.6;
+  { const rc = Math.min(.5, .03*Math.max(1, t.cd)); t.vx -= Math.cos(t.angle) * rc; t.vy -= Math.sin(t.angle) * rc; }
 }
 function fireBeam(t, x, y, ang, len, dmg){
   const dx = Math.cos(ang), dy = Math.sin(ang); let L = len;
@@ -1442,7 +1446,7 @@ function stepBullets(){
       b.spin = (b.spin || 0) + .5;
     }
     if (b.kind === 'mine'){
-      b.vx *= .93; b.vy *= .93;
+      b.vx *= .95; b.vy *= .95;
       if (b.age > b.armT){
         for (const t of allTargets(b.owner)){ if (t === b.owner || t.hp <= 0 || t.dead) continue; if (t.sides && t.crasher === undefined && false) continue; if (Math.hypot(t.x - b.x, t.y - b.y) < 62 + (t.r || 0)){ b.life = 0; explodeAt(b.x, b.y, b.R, b.dmg*6, b.owner, '#ff5a3c'); addShake(5); break; } }
       }
@@ -1459,7 +1463,7 @@ function stepBullets(){
       if (b.age % 15 === 0) for (const t of allTargets(b.owner)){ if (Math.hypot(t.x-b.x, t.y-b.y) < b.R*.55 + (t.r||0)) hurt(t, b.dmg*.35, b.owner); }
       if (b.life === 1 && b.implode){ explodeAt(b.x, b.y, b.R*1.05, b.dmg*9, b.owner, '#b58bff'); sfx('implode'); addShake(14); }
     }
-    b.x += b.vx; b.y += b.vy; b.life--; if (b.kind === 'flame'){ b.vx *= .96; b.vy *= .96; }
+    b.x += b.vx; b.y += b.vy; b.life--; if (b.kind === 'flame'){ b.vx *= .978; b.vy *= .978; }
     if (rocks.length || walls.length) bulletHitObstacle(b);
     if (b.bounce > 0){
       let bounced = false;
@@ -2153,7 +2157,7 @@ function draw(){
       ctx.globalAlpha = 1; ctx.fillStyle = '#0a0518'; ctx.strokeStyle = '#b58bff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.fill(); ctx.stroke();
       ctx.restore(); continue;
     }
-    if (b.kind === 'flame'){ const f = Math.max(0, b.life/34); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .35 + .5*f; ctx.fillStyle = f > .55 ? '#ffd84a' : f > .25 ? '#ff8a3c' : '#ff4a2a'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r*(1.6 - f*.5), 0, 7); ctx.fill(); ctx.restore(); continue; }
+    if (b.kind === 'flame'){ const f = Math.max(0, b.life/(b.ml || 34)); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .35 + .5*f; ctx.fillStyle = f > .55 ? '#ffd84a' : f > .25 ? '#ff8a3c' : '#ff4a2a'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r*(1.6 - f*.5), 0, 7); ctx.fill(); ctx.restore(); continue; }
     if (b.kind === 'mine'){ const armed = b.age > b.armT, bl = armed && Math.floor(b.age/18) % 2 === 0; ctx.save(); ctx.translate(b.x, b.y); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(2, 4, b.r*1.2, 0, 7); ctx.fill();
       ctx.fillStyle = '#1a2036'; ctx.strokeStyle = b.col || '#ff5a5f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, b.r*1.1, 0, 7); ctx.fill(); ctx.stroke();
       for (let i = 0; i < 6; i++){ const a = i/6*6.2832 + .3; ctx.beginPath(); ctx.moveTo(Math.cos(a)*b.r*1.1, Math.sin(a)*b.r*1.1); ctx.lineTo(Math.cos(a)*b.r*1.6, Math.sin(a)*b.r*1.6); ctx.stroke(); }

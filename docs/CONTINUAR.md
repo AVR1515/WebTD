@@ -1,6 +1,6 @@
 # Guía para continuar WebTD
 
-Estado: **v2.1.0** (build 66), rama `main`. El juego está completo y estable según las pruebas automáticas; **nunca lo ha jugado una persona de principio a fin** (ver «Sin verificar»).
+Estado: **v2.2.0** (build 67), rama `main`. El juego está completo y estable según las pruebas automáticas; **nunca lo ha jugado una persona de principio a fin** (ver «Sin verificar»).
 
 ## Primeros pasos
 1. `git clone https://github.com/AVR1515/WebTD && cd WebTD && npm install && node server.js` → http://localhost:8080

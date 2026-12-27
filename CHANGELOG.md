@@ -9,6 +9,12 @@ La versión se ve en el juego (esquina inferior derecha del menú, pausa y panta
 
 Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
 
+## [2.2.0] — build 67 — 2026-12-27
+Sonido, retroceso y alcance.
+- Sonido: cada tipo de efecto tiene un intervalo mínimo mayor (disparos, impactos, drones, rayos…), máximo 6 sonidos nuevos cada 120 ms y, en ráfagas largas, el sonido se vuelve más suave y constante en lugar de apilarse.
+- Retroceso: ahora es proporcional a la cadencia (antes era fijo por disparo, así que las armas rápidas como Inferno te frenaban casi por completo). La fuerza media de retroceso es similar en todas las naves.
+- Alcance: Inferno ~2×, Minador ~4× (las minas salen lanzadas mucho más lejos), Horizonte ~4×, Espinas +35 %, Láser 560→700, y las armas lentas (Bastión, Ráfaga…) ya no tienen menos alcance que el resto. Las preferencias de distancia de la IA se ajustaron a los nuevos alcances.
+
 ## [2.1.0] — build 66 — 2026-12-27
 Nuevos modos **Tower Defense** y **TD Comandante** (archivo nuevo `td.js`).
 - Tu **Nodo de mando** (abajo-izquierda) contra la **Nodriza** enemiga (arriba-derecha). Gana quien destruya la base rival.
