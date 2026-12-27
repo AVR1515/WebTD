@@ -1,4 +1,4 @@
-// WebTD v2.0.1 (build 62): reaparición con nave base en Equipos y menos empuje en formas duras.
+// WebTD v2.0.2 (build 63): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.0.1', VERSION_TAG = 'v' + VERSION, BUILD = 62;
+const VERSION = '2.0.2', VERSION_TAG = 'v' + VERSION, BUILD = 63;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -465,8 +465,9 @@ function startGame(mode = modeId){
   if (mode === 'ultimo'){ run.zone = {cx: WORLD/2 + rand(-.1, .1)*WORLD, cy: WORLD/2 + rand(-.1, .1)*WORLD, R0: WORLD*.78, Rend: 230, R: WORLD*.78}; boostPlayer(7); }
   if (mode === 'jefes') boostPlayer(7);
   if (mode === 'oleadas') boostPlayer(5);
+  if (mode !== 'infinito' && mode !== 'lab') player.cls = 'base'; // todos empiezan con la nave inicial
   player.tm = mode === 'equipos' ? 'a' : undefined;
-  if (mode === 'equipos'){ boostPlayer(4); run.tk = {a: 0, b: 0}; run.tkTarget = Math.round(30*Math.sqrt(WORLD/3000)/5)*5; run.rez = 0; }
+  if (mode === 'equipos'){ boostPlayer(4); run.lv0 = player.level; run.tk = {a: 0, b: 0}; run.tkTarget = Math.round(30*Math.sqrt(WORLD/3000)/5)*5; run.rez = 0; }
   if (mode === 'lab') WORLD = SIZES[SIZE_IDS[0]].w;
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
   relocateAll(); if (mode === 'equipos'){ const B = teamBase('a'); const p = freeNear(B.x, B.y, 40); player.x = p.x; player.y = p.y; }
@@ -1680,11 +1681,13 @@ function waveStep(){
     }
   } else if (--run.wcd <= 0) startWave();
 }
+const REVIVE_KEEP = .5; // fracción del nivel que conservas al reaparecer en Equipos
 function teamStep(){
   const T = run.tk, tg = run.tkTarget;
   if (player.dead){
     if (!run.rez) run.rez = 240; else if (--run.rez <= 0){
-      const p = freeNear(teamBase('a').x, teamBase('a').y, 40); Object.assign(player, {dead: false, cls: 'base', hp: player.maxHp, es: undefined, esT: 0, shield: 260, x: p.x, y: p.y, vx: 0, vy: 0, abilCd: 0}); run.rez = 0;
+      const p = freeNear(teamBase('a').x, teamBase('a').y, 40); { const L2 = Math.max(run.lv0 || 1, Math.round(player.level*REVIVE_KEEP)); player.cls = 'base'; player.level = L2; player.xp = 0; player.points = Math.min(UP_TOTAL, L2 - 1); player.up = {regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0,mast:0}; player.r = 26 + Math.min(14, L2*0.4); player.maxHp = derived(player).maxHp; }
+      Object.assign(player, {dead: false, hp: player.maxHp, es: undefined, esT: 0, shield: 260, x: p.x, y: p.y, vx: 0, vy: 0, abilCd: 0}); run.rez = 0;
       ring(p.x, p.y, TEAM_COL.a, 200, 8); sfx('level', .8);
     }
   }
@@ -2965,6 +2968,7 @@ function drawOverlay(){
   { const e = pageE(); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e)*16); menuScreen(cx, small); ctx.restore(); }
   drawSplash();
   label('WebTD ' + VERSION_TAG + ' · build ' + BUILD, W - 12, H - 10, '12px system-ui', 'rgba(190,210,240,.6)', 'right', 0);
+  { ctx.font = '12px system-ui'; const vw = ctx.measureText('WebTD ' + VERSION_TAG + ' · build ' + BUILD).width; updBtn(W - 12 - vw - 10 - 92, H - 25, 92, 18); }
 }
 function coin(x, y, r){
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#e8960f'); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5200'; ctx.lineWidth = Math.max(1.5, r*.16); ctx.stroke();
@@ -3141,8 +3145,9 @@ function modeRow(id, x, y, w, h){
   uiButtons.push({x, y, w, h, fn: () => setMode(id)});
 }
 const lerp = (a, b, k) => a + (b - a)*k;
+let TAB_S = 1;
 function lobbyTab(x, y, txt, on, fn, dot){
-  ctx.font = 'bold 14px system-ui'; try { ctx.letterSpacing = '1.2px'; } catch(e){} const w = ctx.measureText(txt).width + 26, h = touchMode ? 46 : 38, h0 = hov(x, y, w, h);
+  ctx.font = 'bold ' + (14*TAB_S).toFixed(1) + 'px system-ui'; try { ctx.letterSpacing = (1.2*TAB_S).toFixed(2) + 'px'; } catch(e){} const w = ctx.measureText(txt).width + 26*TAB_S, h = touchMode ? 46 : 38, h0 = hov(x, y, w, h);
   if (on){ ctx.save(); ctx.shadowColor = '#19c6ff'; ctx.shadowBlur = 16; rr(x, y, w, h, 10); const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#d9f6ff'); g.addColorStop(1, '#5fd0ff'); ctx.fillStyle = g; ctx.fill(); ctx.restore(); }
   else if (h0){ rr(x, y, w, h, 10); ctx.fillStyle = 'rgba(60,160,255,.18)'; ctx.fill(); ctx.strokeStyle = 'rgba(120,220,255,.6)'; ctx.lineWidth = 1.5; ctx.stroke(); }
   ctx.textAlign = 'center'; ctx.fillStyle = on ? '#05122a' : h0 ? '#fff' : '#b7d6f2'; ctx.fillText(txt, x + w/2, y + h/2 + 5); ctx.textAlign = 'left'; try { ctx.letterSpacing = '0px'; } catch(e){}
@@ -3180,6 +3185,9 @@ function lobbyBar(act){
   // ---- barra superior ----
   const tb = 66; ctx.fillStyle = 'rgba(5,8,22,.78)'; ctx.fillRect(0, 0, W, tb); g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(255,200,61,0)'); g.addColorStop(.2, 'rgba(255,200,61,.55)'); g.addColorStop(.8, 'rgba(25,198,255,.5)'); g.addColorStop(1, 'rgba(25,198,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, tb - 1.5, W, 1.5);
   const tw0 = drawTitle(36, 42, 28, 'left'); let tx = 36 + tw0 + 38; const ty = touchMode ? 10 : 14;
+  { const names = ['JUGAR', 'NAVES', 'HANGAR', 'DESAFÍOS', 'LOGROS', 'RÉCORDS', tutDone ? 'TUTORIAL' : 'TUTORIAL ★', 'AJUSTES'], avail = (W - 36 - 48 - 104 - 12 - 8 - 58) - 14 - tx;
+    TAB_S = 1; let tot = 0; ctx.font = 'bold 14px system-ui'; try { ctx.letterSpacing = '1.2px'; } catch(e){} for (const nm of names) tot += ctx.measureText(nm).width + 26 + 5; try { ctx.letterSpacing = '0px'; } catch(e){}
+    TAB_S = Math.max(.6, Math.min(1, avail/tot)); }
   tx += lobbyTab(tx, ty, 'JUGAR', act === 'main', act === 'main' ? null : () => { menuPage = 'main'; }) + 2;
   tx += lobbyTab(tx, ty, 'NAVES', act === 'naves', () => { menuPage = 'naves'; navPage = 0; navMsg = null; }) + 6;
   tx += lobbyTab(tx, ty, 'HANGAR', act === 'hangar', () => { menuPage = 'hangar'; hangarMsg = null; }) + 6;
@@ -3426,9 +3434,20 @@ function volBlocks(x, y, w){
   for (let i = 0; i < n; i++){ const bx = x + i*(bw + 4), hh = 10 + i*2.4, on = volume*10 > i + .01 && !muted; rr(bx, y + 28 - hh, bw, hh, 3); ctx.fillStyle = on ? UI.gold : '#2b3752'; ctx.fill(); uiButtons.push({x: bx, y: y - 4, w: bw + 4, h: 36, fn: () => setVolume((i + 1)/10)}); }
 }
 let resetArm = 0;
+let updMsg = '';
+async function forceUpdate(){
+  if (updMsg === 'Actualizando…') return; updMsg = 'Actualizando…';
+  try {
+    if ('serviceWorker' in navigator){ for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); }
+    if (window.caches){ for (const k of await caches.keys()) await caches.delete(k); }
+    await Promise.all(['./', 'index.html', 'game.js', 'i18n_en.js', 'net.js', 'sw.js', 'manifest.webmanifest'].map(f => fetch(f, {cache: 'reload'}).catch(() => null)));
+  } catch(e){}
+  location.reload();
+}
+function updBtn(x, y, w, h){ const h0 = hov(x, y, w, h); rr(x, y, w, h, h/2); ctx.fillStyle = h0 ? 'rgba(60,200,255,.3)' : 'rgba(60,160,255,.16)'; ctx.fill(); ctx.strokeStyle = 'rgba(120,220,255,.55)'; ctx.lineWidth = 1; ctx.stroke(); label(updMsg || '⟳ ACTUALIZAR', x + w/2, y + h/2 + 4, 'bold 10px system-ui', '#bfeaff', 'center', 0); uiButtons.push({x, y, w, h, fn: forceUpdate}); }
 function settingsPage(cx, y, small){
   label('AJUSTES', cx, y + (small ? 8 : 16), 'bold ' + (small ? 14 : 20) + 'px system-ui', UI.text, 'center', 0); y += small ? 18 : 34;
-  const w = Math.min(W - 24, 440), rh = small ? 38 : 52, rows = 7, x0 = cx - w/2;
+  const w = Math.min(W - 24, 440), rh = small ? 38 : 52, rows = 8, x0 = cx - w/2;
   panel(x0, y, w, rows*rh + 12, 16);
   const row = (i, name, fn2) => { const yy = y + 6 + i*rh; label(name, x0 + 18, yy + rh/2 + 5, 'bold 14px system-ui', UI.text, 'left', 0); fn2(yy, x0 + w - 18); if (i < rows - 1){ ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x0 + 14, yy + rh - 1, w - 28, 1); } };
   row(0, 'Volumen', (yy, rx2) => volBlocks(rx2 - 170, yy + rh/2 - 14, 170));
@@ -3438,6 +3457,7 @@ function settingsPage(cx, y, small){
   row(4, 'Datos y rendimiento', (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'CALIDAD · COPIA  ›', () => { menuPage = 'datos'; dataMsg = ''; }, {col: '#14b8a6', font: 12, r: 10}));
   row(5, 'Controles' + (pad.on ? ' · mando conectado' : ''), (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'TECLAS Y MANDO  ›', () => { menuPage = 'controles'; rebinding = null; rebindMsg = ''; }, {col: '#3b82f6', font: 12, r: 10}));
   row(6, 'Accesibilidad', (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, 'OPCIONES  ›', () => { menuPage = 'acces'; }, {col: '#8b5cf6', font: 12, r: 10}));
+  row(7, 'Versión ' + VERSION_TAG + ' · build ' + BUILD, (yy, rx2) => btn(rx2 - 170, yy + rh/2 - 17, 170, 34, updMsg || '⟳ ACTUALIZAR APP', forceUpdate, {col: '#22c55e', font: 12, r: 10}));
   y += rows*rh + 12 + 14;
   if (!small && !touchMode && y + 130 < H){ label('CONTROLES', cx, y + 6, 'bold 10px system-ui', UI.dimmer, 'center', 0); keycaps([['WASD', 'mover'], ['Ratón', 'apuntar'], ['Clic', 'disparar'], ['1-6', 'mejoras'], ['Z-G', 'clase'], ['E', 'habilidad'], ['T', 'árbol'], ['P', 'pausa'], ['M', 'sonido'], ['N', 'música'], ['F', 'rendimiento']], cx, y + 32, Math.min(W - 24, 520)); y += 100; }
   btn(cx - 100, Math.min(y, H - 62), 200, 46, '‹ VOLVER', () => { menuPage = 'main'; }, {primary: false, font: 16, r: 14});
