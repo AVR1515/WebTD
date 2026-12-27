@@ -1684,7 +1684,7 @@ function teamStep(){
   const T = run.tk, tg = run.tkTarget;
   if (player.dead){
     if (!run.rez) run.rez = 240; else if (--run.rez <= 0){
-      const p = freeNear(teamBase('a').x, teamBase('a').y, 40); Object.assign(player, {dead: false, hp: player.maxHp, es: undefined, esT: 0, shield: 260, x: p.x, y: p.y, vx: 0, vy: 0, abilCd: 0}); run.rez = 0;
+      const p = freeNear(teamBase('a').x, teamBase('a').y, 40); Object.assign(player, {dead: false, cls: 'base', hp: player.maxHp, es: undefined, esT: 0, shield: 260, x: p.x, y: p.y, vx: 0, vy: 0, abilCd: 0}); run.rez = 0;
       ring(p.x, p.y, TEAM_COL.a, 200, 8); sfx('level', .8);
     }
   }
@@ -1933,6 +1933,7 @@ function update(){
         }
       }
     }
+    if (!s.crasher){ s.vx *= .985; s.vy *= .985; const sp2 = Math.hypot(s.vx, s.vy); if (sp2 > 3){ s.vx *= 3/sp2; s.vy *= 3/sp2; } }
     s.x += s.vx; s.y += s.vy; s.rot += s.vr; if (rocks.length || walls.length) resolveObstacles(s);
     if (s.x < 30 || s.x > WORLD-30) s.vx *= -1;
     if (s.y < 30 || s.y > WORLD-30) s.vy *= -1;
@@ -1941,13 +1942,13 @@ function update(){
         s.hp -= b.dmg; s.hit = 6; s.last = b.owner; if (b.kind !== 'flame') sfx('hit', .6); if (b.steal && b.owner && b.owner.hp > 0) b.owner.hp = Math.min(b.owner.maxHp || 100, b.owner.hp + b.dmg*b.steal); if (b.burn){ s.burn = 130; s.burnBy = b.owner; }
         if (b.chain) chainFrom(s, b);
         if (b.pierce > 0){ b.pierce--; (b.hits = b.hits || new Set()).add(s); } else b.life = 0;
-        s.vx += b.vx * 0.04; s.vy += b.vy * 0.04;
+        { const ms = Math.max(1, (s.maxHp || 30)/30); s.vx += b.vx * 0.04/(ms*ms); s.vy += b.vy * 0.04/(ms*ms); }
       }
     }
     if (s.hit) s.hit--;
     if (!s.crasher && Math.hypot(player.x - s.x, player.y - s.y) < s.r + player.r){
       const a = Math.atan2(s.y - player.y, s.x - player.x);
-      s.vx += Math.cos(a)*.6; s.vy += Math.sin(a)*.6;
+      { const ms = Math.max(1, (s.maxHp || 30)/30); s.vx += Math.cos(a)*.6/ms; s.vy += Math.sin(a)*.6/ms; }
       player.vx -= Math.cos(a)*.6; player.vy -= Math.sin(a)*.6;
       s.hp -= 0.4;
     }
