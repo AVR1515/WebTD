@@ -1,4 +1,4 @@
-// WebTD v2.0.3 (build 64): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
+// WebTD v2.0.4 (build 65): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.0.3', VERSION_TAG = 'v' + VERSION, BUILD = 64;
+const VERSION = '2.0.4', VERSION_TAG = 'v' + VERSION, BUILD = 65;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -740,7 +740,7 @@ function installHint(){
   btn(x + w - 40, y + 9, 32, 32, '✕', () => { installHide = true; try { localStorage.setItem('ns_inst', '1'); } catch(e){} }, {primary: false, font: 14, r: 10});
 }
 
-function respawn(){ if (NET.mode === 'client'){ NET.csend({k: 'resp'}); return; } run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {es:undefined,esT:0,kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:startShip(),x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0,mast:0}}); }
+function respawn(){ if (NET.mode === 'client'){ NET.csend({k: 'resp'}); return; } if (activeEvent && activeEvent.kind === 'colapso') activeEvent = null; run.paid = false; shapes.forEach(s => { if (s.crasher) s.hp = 0; }); drones.length = 0; arcs.length = 0; player.abilCd = 0; player.frenzy = 0; player.slow = 0; Object.assign(player, {es:undefined,esT:0,kills:0,time:0,shield:120,rapid:0,xpBoost:0,cls:startShip(),x:WORLD/2,y:WORLD/2,vx:0,vy:0,r:26,hp:100,maxHp:100,score:0,xp:0,level:1,points:0,dead:false,up:{regen:0,maxHp:0,bdmg:0,bspd:0,reload:0,move:0,mast:0}}); }
 // ---------- Audio (WebAudio sintetizado) ----------
 let AC = null, master = null;
 let volume = (() => { try { const v = parseFloat(localStorage.getItem('ns_vol')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch(e){ return 1; } })();
@@ -1808,7 +1808,7 @@ function updateEvents(){
   if (run.mode === 'ultimo' || run.mode === 'jefes' || run.mode === 'tutorial' || run.mode === 'oleadas' || run.mode === 'lab' || run.mode === 'equipos') return;
   if (!activeEvent){
     if (--eventTimer <= 0){
-      const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && bosses.length));
+      const ks = Object.keys(EVENTS).filter(k => k !== lastEvent && !(k === 'colapso' && (bosses.length || run.mode === 'infinito')));
       startEvent(ks[(Math.random()*ks.length)|0]);
     }
   } else {

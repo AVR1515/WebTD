@@ -9,6 +9,9 @@ La versión se ve en el juego (esquina inferior derecha del menú, pausa y panta
 
 Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
 
+## [2.0.4] — build 65 — 2026-12-27
+- Infinito: el evento «Colapso» (círculo que se encoge) ya no aparece; no encaja en un modo sin final. Al reaparecer se cancela cualquier colapso activo.
+
 ## [2.0.3] — build 64 — 2026-12-27
 - Corregido: al iniciar una partida (Equipos, Último, Jefes, Oleadas) se volvía a poner la nave elegida en el lobby. Ahora solo Infinito la usa; el resto empieza con la nave base.
 
