@@ -1,4 +1,4 @@
-// WebTD v2.2.1 (build 68): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
+// WebTD v2.2.2 (build 69): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.2.1', VERSION_TAG = 'v' + VERSION, BUILD = 68;
+const VERSION = '2.2.2', VERSION_TAG = 'v' + VERSION, BUILD = 69;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -2084,7 +2084,7 @@ function draw(){
     for (const [par, al, shift] of [[.4, 1, 0]]){ ctx.globalAlpha = al; const F = camFocus(), ox = -((((F.x*par + shift) % 512) + 512) % 512), oy = -((((F.y*par + shift*.6) % 512) + 512) % 512);
       for (let x = ox; x < W; x += 512) for (let y = oy; y < H; y += 512) ctx.drawImage(tile, x, y); }
     ctx.globalAlpha = 1; }
-  const zt = Math.max(.6, 1 - (player.level-1)*.014 - (player.r-26)*.004); zoom += (zt - zoom) * .03;
+  const zt = Math.max(.6, 1 - (player.level-1)*.014 - (player.r-26)*.004) * (touchMode && !BIG ? .85 : 1); zoom += (zt - zoom) * .03;
   const viewW = W/zoom, viewH = H/zoom, CF = camFocus(), camX = CF.x - viewW/2, camY = CF.y - viewH/2; CAMV = {x: camX, y: camY, z: zoom};
   const vis = (x, y, r) => x + r > camX && x - r < camX + viewW && y + r > camY && y - r < camY + viewH;
   const sx = (Math.random()-.5)*shake, sy = (Math.random()-.5)*shake;
@@ -2228,11 +2228,14 @@ function draw(){
   uiButtons = [];
   if (run.mode === 'tdc' && run.td){ tdHud(); return; }
   const T = touchMode, nowMs = performance.now(), pl = player;
+  // escala del HUD no interactivo en pantallas táctiles (los botones y joysticks mantienen su tamaño)
+  const HK = T ? (BIG ? .86 : .76) : 1, hsOn = (ax, ay) => { ctx.save(); ctx.translate(ax, ay); ctx.scale(HK, HK); ctx.translate(-ax, -ay); }, hsOff = () => ctx.restore(), pauseBy = T ? Math.round((BIG ? 130 : 124)*HK + 8) : 14;
   // viñeta + alerta de vida baja
   { const vg = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*.42, W/2, H/2, Math.max(W,H)*.8); vg.addColorStop(0, 'rgba(0,0,12,0)'); vg.addColorStop(1, 'rgba(0,0,12,.5)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     if (!pl.dead && pl.hp/pl.maxHp < .3){ const a = .16 + .12*Math.sin(nowMs/170), lg = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*.3, W/2, H/2, Math.max(W,H)*.75); lg.addColorStop(0, 'rgba(255,30,60,0)'); lg.addColorStop(1, 'rgba(255,30,60,' + a + ')'); ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H); } }
   // ---- tarjeta del jugador ----
   const cx0 = T ? 8 : 14, cy0 = T ? 8 : 14, cw = T ? 150 : 236, ch = T ? 46 : 64, ar = T ? 15 : 22, acx = cx0 + ar + 11, acy = cy0 + ch/2;
+  hsOn(cx0, cy0);
   panel(cx0, cy0, cw, ch, 12);
   ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.arc(acx, acy, ar + 4, 0, 7); ctx.fill();
   drawTankIcon(acx, acy, ar, pl.cls, paintCol());
@@ -2243,20 +2246,22 @@ function draw(){
   { const tx = acx + ar + 16; label((badgeSym() ? badgeSym() + ' ' : '') + pl.name, tx, cy0 + (T ? 19 : 25), 'bold ' + (T ? 13 : 16) + 'px system-ui', '#fff');
     label(CLASSES[pl.cls].name, tx, cy0 + (T ? 35 : 43), (T ? 11 : 12) + 'px system-ui', '#b4bfd6', 'left', 0);
     if (!T) label('★ ' + pl.score, tx, cy0 + 58, 'bold 11px system-ui', '#ffd84a', 'left', 0); }
+  hsOff();
   // pista de controles (se desvanece)
   if (!T && pl.time < 60*14){ ctx.globalAlpha = Math.min(1, (60*14 - pl.time)/60); label((BIND.up + BIND.left + BIND.down + BIND.right).toUpperCase() + ' mover · ratón apuntar · clic disparar · 1-6 mejoras · ' + keyName(BIND.abil) + ' habilidad · ' + keyName(BIND.tree) + ' árbol · ' + keyName(BIND.pause) + ' pausa', cx0 + 2, cy0 + ch + 20, '12px system-ui', '#d0d8ea'); ctx.globalAlpha = 1; }
   // ---- botones: sonido / pausa / árbol ----
-  { const sx = cx0 + cw + (T ? 6 : 10), sy = cy0, ss = T ? (BIG ? 46 : 28) : 34, hot = muted;
+  { const sx = cx0 + cw*HK + (T ? 6 : 10), sy = cy0, ss = T ? (BIG ? 46 : 28) : 34, hot = muted;
     panel(sx, sy, ss, ss, 9); ctx.strokeStyle = hot ? '#ff8fa3' : '#7dff9a'; ctx.fillStyle = hot ? '#ff8fa3' : '#7dff9a'; ctx.lineWidth = 2; ctx.lineCap = 'round';
     const mx0 = sx + ss/2 - 6, my0 = sy + ss/2; ctx.beginPath(); ctx.moveTo(mx0, my0 - 3); ctx.lineTo(mx0 + 4, my0 - 3); ctx.lineTo(mx0 + 9, my0 - 7); ctx.lineTo(mx0 + 9, my0 + 7); ctx.lineTo(mx0 + 4, my0 + 3); ctx.lineTo(mx0, my0 + 3); ctx.closePath(); ctx.fill();
     if (hot){ ctx.beginPath(); ctx.moveTo(mx0 + 12, my0 - 5); ctx.lineTo(mx0 + 19, my0 + 5); ctx.moveTo(mx0 + 19, my0 - 5); ctx.lineTo(mx0 + 12, my0 + 5); ctx.stroke(); }
     else { ctx.beginPath(); ctx.arc(mx0 + 9, my0, 5, -.9, .9); ctx.stroke(); ctx.beginPath(); ctx.arc(mx0 + 9, my0, 9, -.9, .9); ctx.stroke(); }
     uiButtons.push({x: sx, y: sy, w: ss, h: ss, fn: () => { muted = !muted; saveAudioPrefs(); }}); }
-  { const pw0 = BIG ? 56 : 36, ph0 = BIG ? 48 : 32, tw0 = BIG ? 104 : 70, bx = T ? W - 14 - pw0 - 6 - tw0 : W/2 + 228, by = T ? (BIG ? 138 : 132) : 14;
+  { const pw0 = BIG ? 56 : 36, ph0 = BIG ? 48 : 32, tw0 = BIG ? 104 : 70, bx = T ? W - 14 - pw0 - 6 - tw0 : W/2 + 228, by = pauseBy;
     if (state === 'play'){ panel(bx, by, pw0, ph0, 9); ctx.fillStyle = '#fff'; rr(bx + pw0/2 - 8, by + ph0/2 - 7, 5, 14, 2); ctx.fill(); rr(bx + pw0/2 + 3, by + ph0/2 - 7, 5, 14, 2); ctx.fill(); uiButtons.push({x: bx, y: by, w: pw0, h: ph0, fn: togglePause});
       const tx = bx + pw0 + 6; panel(tx, by, tw0, ph0, 9, 'rgba(255,216,74,.45)'); label('ÁRBOL', tx + tw0/2, by + ph0/2 + 5, 'bold ' + (BIG ? 15 : 12) + 'px system-ui', '#ffd84a', 'center', 0); uiButtons.push({x: tx, y: by, w: tw0, h: ph0, fn: toggleTree}); } }
   // ---- vida / escudo / XP (abajo al centro) ----
   { const bw = T ? (BIG ? 380 : 260) : 360, x0 = W/2 - bw/2, hpH = T ? 18 : 22, hpY = H - (T ? 62 : 72), xpH = T ? 11 : 14, xpY = hpY + hpH + 6, f = pl.maxHp > 0 ? pl.hp / pl.maxHp : 0;
+    hsOn(W/2, H);
     const c1 = ACC.cb ? (f > .5 ? '#3d9bff' : f > .25 ? '#ffe14d' : '#ff8a1a') : f > .5 ? '#3df08a' : f > .25 ? '#ffc93d' : '#ff3b5c', c2 = ACC.cb ? (f > .5 ? '#9fd3ff' : f > .25 ? '#fff0a0' : '#ffc27a') : f > .5 ? '#b6ff6b' : f > .25 ? '#ff9f1c' : '#ff7a5c';
     bar(x0, hpY, bw, hpH, f, c1, c2);
     { const em = esMaxOf(pl), ef = pl.es === undefined ? 1 : Math.max(0, pl.es/em), eh = T ? 6 : 8, ey = hpY - eh - 3; bar(x0, ey, bw, eh, ef, '#2fa8e0', '#8fe6ff');
@@ -2276,6 +2281,7 @@ function draw(){
     fx.forEach((q, i) => { const cw2 = 116, ex = T ? W/2 - cw2/2 : x0 + bw + 14, ey = T ? hpY - 26 - i*24 : hpY + hpH + xpH + 6 - 22 - i*26, c = PICK[q[0]].c;
       panel(ex, ey, cw2, 20, 10); ctx.save(); rr(ex + 2, ey + 2, cw2 - 4, 16, 8); ctx.clip(); ctx.globalAlpha = .75; ctx.fillStyle = c; ctx.fillRect(ex + 2, ey + 2, (cw2 - 4) * Math.min(1, q[2]/q[3]), 16); ctx.restore();
       label(q[1] + ' ' + Math.ceil(q[2]/60) + 's', ex + cw2/2, ey + 14, 'bold 11px system-ui', '#fff', 'center'); });
+    hsOff();
     // habilidad
     const ab = abilityOf(pl.cls);
     if (ab && !pl.dead){
@@ -2310,10 +2316,10 @@ function draw(){
         uiButtons.push({x: px + 6, y, w: pw - 12, h: rowH - 3, fn: () => doUpgrade(i)});
       });
     } else {
-      const rowH = Math.min(BIG ? 56 : 34, (H - 190)/STATS.length), bh = rowH - 5, bw = BIG ? 220 : 150, px = 12, py = BIG ? 116 : 108;
+      const rowH = Math.min(BIG ? 56 : 30, (H - 190)/STATS.length), bh = rowH - 5, bw = BIG ? 220 : 132, px = 12, py = BIG ? 116 : 108;
       STATS.forEach((st, i) => { const y = py + i*rowH, lvl = pl.up[st.k] || 0, can = pl.points > 0 && lvl < (st.max || 7) && !(st.gold && !goldReady(pl));
         panel(px, y, bw, bh, 8, can ? 'rgba(255,216,74,.6)' : null); ctx.save(); rr(px + 2, y + 2, bw - 4, bh - 4, 6); ctx.clip(); ctx.globalAlpha = can ? .9 : .5; ctx.fillStyle = st.color; ctx.fillRect(px + 2, y + 2, (bw - 4) * lvl/(st.max || 7), bh - 4); ctx.restore();
-        label(st.name, px + 10, y + bh/2 + 5, 'bold ' + (BIG ? 16 : 12) + 'px system-ui', '#fff'); uiButtons.push({x: px, y, w: bw, h: bh, fn: () => doUpgrade(i)}); });
+        label(st.name, px + 10, y + bh/2 + 5, 'bold ' + (BIG ? 16 : 11) + 'px system-ui', '#fff'); uiButtons.push({x: px, y, w: bw, h: bh, fn: () => doUpgrade(i)}); });
       label('+' + pl.points + ' mejoras', px, py - 10, 'bold 14px system-ui', '#ffd84a');
     }
   }
@@ -2384,6 +2390,7 @@ function draw(){
   }
   if (bossWarn > 0 && Math.floor(bossWarn/20)%2 === 0){ const wc = (bosses[0] && bosses[0].color) || '#ff3b6b'; ctx.save(); ctx.textAlign = 'center'; ctx.shadowColor = wc; ctx.shadowBlur = 24; ctx.fillStyle = wc; ctx.font = 'bold ' + Math.min(40, W/14) + 'px system-ui'; ctx.fillText('¡' + bossWarnName + '!', W/2, 190); ctx.restore(); label(bossWarnSub, W/2, 216, '16px system-ui', '#fff', 'center'); }
   // ---- ranking ----
+  hsOn(W, 0);
   { const lb = [pl, ...enemies].sort((a, b) => b.score - a.score).slice(0, T ? 4 : 6), rw = T ? 168 : 184, rowH2 = T ? 19 : 22, rx = W - rw - 14, ry = 14, rh = 28 + lb.length*rowH2 + 6;
     panel(rx, ry, rw, rh, 12); label('RANKING', rx + rw/2, ry + 19, 'bold 11px system-ui', '#b4bfd6', 'center', 0);
     lb.forEach((t, i) => { const y = ry + 28 + i*rowH2, me = t === pl;
@@ -2392,11 +2399,14 @@ function draw(){
       ctx.fillStyle = t.color; ctx.beginPath(); ctx.arc(rx + 30, y + rowH2/2 - 1, 4, 0, 7); ctx.fill();
       label(me ? (badgeSym() ? badgeSym() + ' ' : '') + pl.name : t.name, rx + 40, y + rowH2 - 6, (me ? 'bold ' : '') + '12px system-ui', me ? '#fff' : '#dde4f2', 'left', 0);
       label(t.score, rx + rw - 12, y + rowH2 - 6, 'bold 12px system-ui', me ? '#fff' : '#d0d8ea', 'right', 0); }); }
+  hsOff();
   // ---- historial de bajas ----
-  { const rowH2 = T ? 19 : 22, nr = Math.min(T ? 4 : 6, enemies.length + 1); let fy = 14 + 28 + nr*rowH2 + 6 + 10 + (T ? (BIG ? 62 : 44) : 0); ctx.font = 'bold 12px system-ui';
+  hsOn(W, 0);
+  { const rowH2 = T ? 19 : 22, nr = Math.min(T ? 4 : 6, enemies.length + 1); let fy = T ? (pauseBy + (BIG ? 48 : 32) + 8)/HK : 14 + 28 + nr*rowH2 + 6 + 10; ctx.font = 'bold 12px system-ui';
     for (const k of killFeed){ const age = nowMs - k.t; if (age > 6500) continue; const a = Math.min(1, (6500 - age)/600, age/120 + .3), w2 = ctx.measureText(k.txt).width + 24, x2 = W - 14 - w2;
       ctx.globalAlpha = a; rr(x2, fy, w2, 22, 8); ctx.fillStyle = 'rgba(14,19,32,.78)'; ctx.fill(); if (k.mine){ ctx.fillStyle = UI.gold; rr(x2, fy, 4, 22, 2); ctx.fill(); }
       label(k.txt, x2 + 13, fy + 15, 'bold 12px system-ui', k.mine ? '#fff' : UI.dim, 'left', 0); ctx.globalAlpha = 1; fy += 26; } }
+  hsOff();
   // ---- minimapa ----
   const m = T ? 0 : 140, mx = W - m - 16, my = H - m - 16;
   if (m){

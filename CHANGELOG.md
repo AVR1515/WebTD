@@ -9,6 +9,10 @@ La versión se ve en el juego (esquina inferior derecha del menú, pausa y panta
 
 Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
 
+## [2.2.2] — build 69 — 2026-12-27
+- Táctil: el HUD de la partida (tarjeta de piloto, barras de vida/escudo/XP, ranking y bajas) se reduce ~25 % en móvil (~14 % en tablet); los botones y joysticks conservan su tamaño.
+- Táctil en móvil: la cámara se aleja un 15 % para ver más mapa.
+
 ## [2.2.1] — build 68 — 2026-12-27
 - Infinito: la pantalla «Has sido destruido» tiene ahora el botón MENÚ PRINCIPAL (Esc en teclado), además de REAPARECER.
 
