@@ -1,4 +1,4 @@
-// WebTD v2.2.0 (build 67): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
+// WebTD v2.2.1 (build 68): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.2.0', VERSION_TAG = 'v' + VERSION, BUILD = 67;
+const VERSION = '2.2.1', VERSION_TAG = 'v' + VERSION, BUILD = 68;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -630,6 +630,7 @@ addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'l' && run.mode === 'lab' && state === 'play'){ state = 'labpick'; return; }
   if (e.key.toLowerCase() === BIND.tree){ toggleTree(); return; }
   if (state === 'tree'){ if (e.key === 'Escape' || e.key === 'Enter') toggleTree(); return; }
+  if (player.dead && run.mode === 'infinito' && e.key === 'Escape'){ goMenu(); return; }
   if (e.key === 'Escape' || e.key.toLowerCase() === BIND.pause){ togglePause(); return; }
   if (state !== 'play'){ const k = e.key.toLowerCase(); if (e.key === 'Enter') togglePause(); else if (state === 'paused' && k === 'q') goMenu(); else if (k === 'm'){ muted = !muted; saveAudioPrefs(); } else if (k === 'n'){ musicOn = !musicOn; saveAudioPrefs(); } return; }
   if (run.td && tdKey(e)) return;
@@ -2419,14 +2420,15 @@ function draw(){
   }
   if (player.dead && run.mode === 'infinito'){
     ctx.fillStyle = 'rgba(5,8,20,.72)'; ctx.fillRect(0, 0, W, H);
-    const cw2 = Math.min(440, W - 30), chh = 288, x0 = W/2 - cw2/2, y0 = H/2 - chh/2 - 10;
+    const cw2 = Math.min(440, W - 30), chh = 348, x0 = W/2 - cw2/2, y0 = H/2 - chh/2 - 10;
     panel(x0, y0, cw2, chh, 18, 'rgba(255,80,110,.55)');
     ctx.save(); ctx.shadowColor = '#ff3b5c'; ctx.shadowBlur = 20; label('HAS SIDO DESTRUIDO', W/2, y0 + 52, 'bold ' + Math.min(32, W/16) + 'px system-ui', '#fff', 'center', 0); ctx.restore();
     label('★ ' + player.deadScore + (player.newBest ? '   ¡RÉCORD!' : ''), W/2, y0 + 92, 'bold 28px system-ui', '#ffd84a', 'center', 0);
     const secs = Math.floor((player.deadTime||0)/60), tm = Math.floor(secs/60) + ':' + String(secs%60).padStart(2,'0');
     [['NIVEL', player.level], ['BAJAS', player.kills], ['TIEMPO', tm], ['MEJOR', bestScore]].forEach((q, i) => { const qx = x0 + cw2*(i + .5)/4; label(q[0], qx, y0 + 126, 'bold 10px system-ui', '#8d9ab4', 'center', 0); label(q[1], qx, y0 + 148, 'bold 17px system-ui', '#fff', 'center', 0); });
     rewardLine(W/2, y0 + 190, 17);
-    uiButtons = []; btn(W/2 - 120, y0 + chh - 62, 240, 48, touchMode ? 'REAPARECER' : 'REAPARECER (ENTER)', respawn, {font: 17});
+    uiButtons = []; btn(W/2 - 120, y0 + chh - 122, 240, 48, touchMode ? 'REAPARECER' : 'REAPARECER (ENTER)', respawn, {font: 17});
+    btn(W/2 - 120, y0 + chh - 64, 240, 44, touchMode ? 'MENÚ PRINCIPAL' : 'MENÚ PRINCIPAL (ESC)', goMenu, {primary: false, font: 15});
   }
   if (run.mode === 'td' && run.td) tdHud();
 }
