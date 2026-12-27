@@ -1,4 +1,4 @@
-// WebTD v2.0.2 (build 63): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
+// WebTD v2.0.3 (build 64): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.0.2', VERSION_TAG = 'v' + VERSION, BUILD = 63;
+const VERSION = '2.0.3', VERSION_TAG = 'v' + VERSION, BUILD = 64;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -472,7 +472,7 @@ function startGame(mode = modeId){
   buildMap(mapId); shapes.length = 0; for (let i = shapeTarget(); i > 0; i--) spawnShape();
   relocateAll(); if (mode === 'equipos'){ const B = teamBase('a'); const p = freeNear(B.x, B.y, 40); player.x = p.x; player.y = p.y; }
   while (enemies.length < botTarget()) spawnEnemy();
-  player.cls = mode === 'lab' || mode === 'tutorial' || NET.mode ? 'base' : (shipsOwn[selShip] && CLASSES[selShip] ? selShip : 'base'); player.hp = player.maxHp = derived(player).maxHp;
+  player.cls = mode !== 'infinito' || NET.mode ? 'base' : (shipsOwn[selShip] && CLASSES[selShip] ? selShip : 'base'); player.hp = player.maxHp = derived(player).maxHp;
   if (mode === 'lab') labInit();
   state = mode === 'lab' ? 'labpick' : 'play'; initAudio(); eventTimer = 60*28; activeEvent = null; bossTimer = 60*40; bossWarn = 0; crashTimer = 200;
 }

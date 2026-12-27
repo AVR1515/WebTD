@@ -9,6 +9,9 @@ La versión se ve en el juego (esquina inferior derecha del menú, pausa y panta
 
 Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
 
+## [2.0.3] — build 64 — 2026-12-27
+- Corregido: al iniciar una partida (Equipos, Último, Jefes, Oleadas) se volvía a poner la nave elegida en el lobby. Ahora solo Infinito la usa; el resto empieza con la nave base.
+
 ## [2.0.2] — build 63 — 2026-12-27
 - Todos los modos de competición (salvo Infinito y Laboratorio) empiezan con la nave inicial para todos; ya no se usa la nave elegida en el lobby.
 - Equipos: al reaparecer conservas el 50 % de tu nivel (nunca menos que el inicial), con la nave base y mejoras reiniciadas.
