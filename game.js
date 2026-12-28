@@ -1,4 +1,4 @@
-// WebTD v2.2.2 (build 69): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
+// WebTD v2.3.0 (build 70): todos empiezan con la nave base, reaparición parcial, barra superior sin solapes y botón Actualizar.
 // build 61: uniformidad de interfaz (barra superior WebTD y fondo espacial en todas las páginas y en el laboratorio).
 // v60: nueva identidad (nombre WebTD, logotipo, paleta, iconos, pantalla de inicio).
 // v59: rediseño total de la interfaz (estilo HUD futurista, tipografías Rajdhani/Orbitron, fondo espacial animado, botones y paneles angulares con neón, sonidos de interfaz).
@@ -44,7 +44,7 @@
 // v13: dificultad (Fácil/Normal/Difícil) y ajustes de equilibrio.
 // v12: pulido y optimización (paso fijo, culling, límites de efectos, pantalla nítida, calidad adaptativa)
 // Versionado semántico MAYOR.MENOR.PARCHE (ver CHANGELOG.md). BUILD = número de compilación interna histórica.
-const VERSION = '2.2.2', VERSION_TAG = 'v' + VERSION, BUILD = 69;
+const VERSION = '2.3.0', VERSION_TAG = 'v' + VERSION, BUILD = 70;
 window.WEBTD_VERSION = VERSION;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
@@ -571,7 +571,7 @@ function freeNear(x, y, r){ for (let k = 0; k < 40; k++){ const px = Math.max(80
 function relocateAll(){
   player.x = WORLD/2; player.y = WORLD/2; player.vx = player.vy = 0;
 }
-function togglePause(){ if (state === 'play') state = 'paused'; else if (state === 'paused') state = 'play'; }
+function togglePause(){ if (state === 'play') state = 'paused'; else if (state === 'paused'){ if (run.td && run.td.help){ tdHelpClose(); return; } state = 'play'; } }
 let treeCenter = false;
 function toggleTree(){ if (state === 'play'){ state = 'tree'; treeCenter = true; run.tree = 1; } else if (state === 'tree') state = 'play'; }
 const keys = {};
@@ -2315,6 +2315,14 @@ function draw(){
         else for (let k = 0; k < 7; k++){ const kx = px + pw - 12 - (7 - k)*12 + 2; rr(kx, y + 6, 9, 13, 3); ctx.fillStyle = k < lvl ? st.color : 'rgba(255,255,255,.10)'; ctx.fill(); if (k < lvl){ ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(kx + 1, y + 7, 7, 4); } }
         uiButtons.push({x: px + 6, y, w: pw - 12, h: rowH - 3, fn: () => doUpgrade(i)});
       });
+    } else if (run.mode === 'td'){
+      // Tower Defense táctil: mejoras en una tira horizontal encima de la barra de vida (la columna izquierda la ocupa el menú de construcción)
+      const n = STATS.length, x0 = W < 520 ? 8 : 240, x1 = W < 520 ? W - 8 : W - 190, gp = 4, bw = Math.min(BIG ? 96 : 68, (x1 - x0 - gp*(n - 1))/n), bh = BIG ? 40 : 30, tot = n*bw + (n - 1)*gp, sx = (x0 + x1)/2 - tot/2, sy = H - (BIG ? 62 : 62) - 56 - bh;
+      STATS.forEach((st, i) => { const x = sx + i*(bw + gp), lvl = pl.up[st.k] || 0, can = pl.points > 0 && lvl < (st.max || 7) && !(st.gold && !goldReady(pl));
+        panel(x, sy, bw, bh, 8, can ? 'rgba(255,216,74,.6)' : null); ctx.save(); rr(x + 2, sy + 2, bw - 4, bh - 4, 6); ctx.clip(); ctx.globalAlpha = can ? .9 : .5; ctx.fillStyle = st.color; ctx.fillRect(x + 2, sy + 2, (bw - 4) * lvl/(st.max || 7), bh - 4); ctx.restore();
+        let nm = tr(st.name), fz = BIG ? 11 : 9; ctx.font = 'bold ' + fz + 'px system-ui'; while (nm.length > 3 && ctx.measureText(nm).width > bw - 6) nm = nm.slice(0, -2); if (nm !== tr(st.name)) nm += '.';
+        label(nm, x + bw/2, sy + bh/2 + 4, 'bold ' + fz + 'px system-ui', '#fff', 'center', 0); uiButtons.push({x, y: sy, w: bw, h: bh, fn: () => doUpgrade(i)}); });
+      label('+' + pl.points + ' mejoras', sx, sy - 6, 'bold 13px system-ui', '#ffd84a');
     } else {
       const rowH = Math.min(BIG ? 56 : 30, (H - 190)/STATS.length), bh = rowH - 5, bw = BIG ? 220 : 132, px = 12, py = BIG ? 116 : 108;
       STATS.forEach((st, i) => { const y = py + i*rowH, lvl = pl.up[st.k] || 0, can = pl.points > 0 && lvl < (st.max || 7) && !(st.gold && !goldReady(pl));
@@ -2326,9 +2334,9 @@ function draw(){
   // ---- elección de clase ----
   { const opts = pendingClasses();
     if (opts){
-      const NAR = T && W < 520, free0 = NAR ? 8 : T ? (BIG ? 250 : 160) : 262, free1 = NAR ? W - 8 : W - (T ? 200 : 170), cxm = (free0 + free1)/2;
+      const NAR = T && W < 520, tdT = T && run.mode === 'td', free0 = NAR ? 8 : tdT ? (W < 760 ? 316 : 322) : T ? (BIG ? 250 : 160) : 262, free1 = NAR || (tdT && W < 760) ? W - 8 : W - (T ? 200 : 170), cxm = (free0 + free1)/2;
       const minW = T ? (BIG ? 130 : 100) : 150, cols = Math.max(1, Math.min(opts.length, Math.floor((free1 - free0 + 10)/(minW + 10))));
-      const bw = Math.min(T ? 190 : 176, (free1 - free0)/cols - 10), bh = T ? (BIG ? 54 : 34) : 64, rows = Math.ceil(opts.length/cols), y0 = NAR ? Math.round(H*.61) : T ? (BIG ? 70 : 56) : H - 112 - rows*(bh + 8);
+      const bw = Math.min(T ? 190 : 176, (free1 - free0)/cols - 10), bh = T ? (BIG ? 54 : 34) : 64, rows = Math.ceil(opts.length/cols), y0 = NAR ? Math.round(H*(tdT ? .66 : .61)) : tdT ? (W < 760 ? 146 : 124) : T ? (BIG ? 70 : 56) : H - 112 - rows*(bh + 8);
       const pulse = .5 + .5*Math.sin(nowMs/260);
       label('¡EVOLUCIÓN ' + (DEPTH[pl.cls] + 1) + '/3!' + (T ? '' : '  ·  T para ver el árbol'), cxm, y0 - 12, 'bold 15px system-ui', '#ffd84a', 'center');
       opts.forEach((c, i) => {
@@ -2977,6 +2985,7 @@ function drawOverlay(){
     return;
   }
   if (state === 'paused'){
+    if (run.td && run.td.help){ tdHelpDraw(); return; }
     uiButtons = [];
     ctx.fillStyle = 'rgba(4,6,18,.7)'; ctx.fillRect(0, 0, W, H);
     const pw = Math.min(380, W - 24), ph = small ? 236 : 430, px = cx - pw/2, py = Math.max(8, H/2 - ph/2);
@@ -2991,7 +3000,9 @@ function drawOverlay(){
       y += 92;
     }
     btn(cx - 120, y, 240, 52, 'CONTINUAR', togglePause, {pulse: true}); y += 60;
-    btn(cx - 120, y, 118, 40, 'REINICIAR', () => startGame(run.mode), {primary: false, font: 14}); btn(cx + 2, y, 118, 40, 'MENÚ', goMenu, {primary: false, font: 14}); y += 52;
+    if (run.td){ btn(cx - 120, y, 76, 40, 'REINICIAR', () => startGame(run.mode), {primary: false, font: 11}); btn(cx - 38, y, 76, 40, 'MENÚ', goMenu, {primary: false, font: 12}); btn(cx + 44, y, 76, 40, 'AYUDA', () => { run.td.help = true; }, {primary: false, font: 12}); }
+    else { btn(cx - 120, y, 118, 40, 'REINICIAR', () => startGame(run.mode), {primary: false, font: 14}); btn(cx + 2, y, 118, 40, 'MENÚ', goMenu, {primary: false, font: 14}); }
+    y += 52;
     btn(cx - 120, y, 116, 34, 'Sonido: ' + (muted ? 'no' : 'sí'), () => { muted = !muted; saveAudioPrefs(); }, {primary: false, font: 13, r: 10});
     btn(cx + 4, y, 116, 34, 'Música: ' + (musicOn ? 'sí' : 'no'), () => { musicOn = !musicOn; saveAudioPrefs(); }, {primary: false, font: 13, r: 10});
     if (!small){ y += 46; label('VOL', cx - 120, y + 18, 'bold 10px system-ui', UI.dimmer, 'left', 0); volBlocks(cx - 90, y, 210); }
@@ -3293,7 +3304,7 @@ function menuLobby(){
     ctx.fillStyle = h0 ? 'rgba(255,255,255,.16)' : 'rgba(8,12,30,.6)'; ctx.beginPath(); ctx.arc(px, py, 32, 0, 7); ctx.fill(); ctx.strokeStyle = h0 ? '#fff' : 'rgba(255,255,255,.28)'; ctx.lineWidth = 2; ctx.stroke();
     cosmThumb(kind, it, px - 34, py - 34, 68, 68); label(COSM_TABS.find(z => z[0] === kind)[1], px, py + 50, 'bold 9px system-ui', UI.dim, 'center', 0);
     uiButtons.push({x: px - 34, y: py - 34, w: 68, h: 68, fn: () => { menuPage = 'hangar'; hangarMsg = null; }}); }
-  { const fw = 270, fy = H - 30 - 46; nameField(hx - fw/2, fy, fw, 46); }
+  { const fw = Math.max(150, Math.min(270, (rx - 52 - 110) - (lx + lw) - 60)), fy = H - 30 - 46, fx = Math.max(lx + lw + 20, Math.min(hx - fw/2, rx - 52 - 110 - 14 - fw)); nameField(fx, fy, fw, 46); }
 }
 let dataMsg = '', navPage = 0, navMsg = null;
 const shipOrder = () => labList().filter(k => shipsOwn[k]);
@@ -3525,14 +3536,14 @@ function menuScreen2(cx, small){
     if (!small){ const tg = 'Destruye asteroides · Evoluciona tu nave · Derrota a los jefes'; let fs = compactH ? 13 : 16; ctx.font = fs + 'px system-ui'; while (fs > 9 && ctx.measureText(tg).width > W - 24){ fs--; ctx.font = fs + 'px system-ui'; } label(tg, cx, y + 8, fs + 'px system-ui', UI.dim, 'center', 0); y += 32; }
     const nw = Math.min(320, W - 40), nh = small ? 38 : 48; y += small ? 4 : 8;
     nameField(cx - nw/2, y, nw, nh); y += nh + (small ? 10 : 18);
-    const row = W >= 620, gap = 10, cw = row ? Math.min(158, (W - 24 - gap*3)/4) : Math.min(170, (W - 24 - gap)/2), cmp = small || (!row && H < 900), ch = cmp ? 74 : 152, cols = row ? 4 : 2, rowsN = row ? 2 : 4, x0 = cx - (cols*cw + (cols - 1)*gap)/2;
+    const row = W >= 620, gap = 10, cols = row ? 5 : 2, cw = row ? Math.min(158, (W - 24 - gap*(cols - 1))/cols) : Math.min(170, (W - 24 - gap)/2), cmp = small || (!row && H < 900), ch = cmp ? 74 : 152, rowsN = Math.ceil(MODE_IDS.length/cols), x0 = cx - (cols*cw + (cols - 1)*gap)/2;
     MODE_IDS.forEach((id, i) => modeCard(id, x0 + (i%cols)*(cw + gap), y + Math.floor(i/cols)*(ch + gap), cw, ch, cmp));
     y += rowsN*ch + (rowsN - 1)*gap + (cmp ? 10 : 16);
     const chipW = Math.min(W - 24, 470);
     btn(cx - chipW/2, y, chipW, 36, 'Personalizar · ' + MAP.name + ' · ' + SIZES[sizeId].name + ' · ' + DIFFS[diffId].name + ' · IA ' + AIS[aiId].name + '  ›', () => { menuPage = 'setup'; }, {primary: false, font: 12, r: 12}); y += 36 + (small ? 10 : 14);
     const bh = small ? 46 : 58, jw = small ? 200 : 260, nA = Object.keys(achDone).length, tcol = {col: UI.gold, primary: !tutDone, font: small ? 12 : 13, r: 10};
     btn(cx - jw/2, y, jw, bh, 'JUGAR', () => startGame(), {font: small ? 20 : 24, r: 16, pulse: true});
-    if (small && W >= 460){ btn(cx - jw/2 - 112, y + (bh - 36)/2, 104, 36, 'Tutorial', startTutorial, tcol); btn(cx + jw/2 + 8, y + (bh - 36)/2, 104, 36, 'Logros ' + nA + '/' + ACH.length, () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 12, r: 10});
+    if (small && W >= 460){ btn(cx - jw/2 - 112, y + (bh - 36)/2, 104, 36, 'Tutorial', startTutorial, tcol); btn(cx + jw/2 + 8, y + (bh - 36)/2, 104, 36, 'Logros ' + nA + '/' + ACH.length, () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 10, r: 10});
       if (W >= 760){ btn(cx - jw/2 - 112 - 100, y + (bh - 36)/2, 92, 36, 'Diarios', () => { menuPage = 'desafios'; }, {col: '#3b82f6', font: 12, r: 10}); btn(cx + jw/2 + 8 + 112, y + (bh - 36)/2, 92, 36, 'Hangar', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); } else { btn(cx - jw/2 - 112 - 100, y + (bh - 36)/2, 92, 36, 'Hangar', () => { menuPage = 'hangar'; hangarMsg = null; }, {font: 12, r: 10, col: UI.gold}); }
       y += bh + 14; }
     else { y += bh + 10; const bw4 = Math.min(112, (W - 40)/4), tot = bw4*4 + 18, bx = cx - tot/2, dn = dailyEnsure().list.filter(q => q.done).length; btn(bx, y, bw4, 36, tutDone ? 'Tutorial' : 'Tutorial ★', startTutorial, tcol); btn(bx + bw4 + 6, y, bw4, 36, 'Logros', () => { menuPage = 'logros'; achPage = 0; }, {primary: false, font: 12, r: 10}); btn(bx + 2*(bw4 + 6), y, bw4, 36, 'Diarios ' + dn + '/3', () => { menuPage = 'desafios'; }, {primary: dn < 3, col: '#3b82f6', font: 12, r: 10}); btn(bx + 3*(bw4 + 6), y, bw4, 36, 'Hangar', () => { menuPage = 'hangar'; hangarMsg = null; }, {col: UI.gold, font: 12, r: 10}); y += 36 + 12; }

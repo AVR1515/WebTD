@@ -147,8 +147,38 @@ function tdFire(s, G, mul){
   bullets.push({x: s.x + fx*(s.r + 8), y: s.y + fy*(s.r + 8), vx: fx*G.spd, vy: fy*G.spd, life: Math.ceil(G.range/G.spd) + 10, r: G.br, dmg: G.dmg*mul, owner: s, col: TEAM_COL[s.tm], pierce: 0, age: 0});
   if (G.cd > 20 && Math.random() < .6) sfx('shoot', .25);
 }
+
+// ---- guía rápida (aparece sola la primera vez y desde PAUSA > AYUDA) ----
+const TD_HELP = {
+  title: 'CÓMO SE JUEGA',
+  common: ['Objetivo: destruye la NODRIZA enemiga antes de que destruyan la tuya.',
+    'La energía sube sola. Gástala en naves (se suman a tu flota y atacan solas) y en torretas.',
+    'Toca una plataforma libre para construir una torreta; toca una torreta para mejorarla.',
+    'Cada cierto tiempo llega una oleada enemiga cada vez más grande. Con ⚔ ATAQUE tu flota avanza hacia la Nodriza; con 🛡 DEFENSA aguanta cerca de tu base.'],
+  td: 'Tú pilotas una nave: muévete y dispara para ayudar a tu flota. Si caes, reapareces.',
+  tdc: 'No pilotas: arrastra para mover la cámara (o WASD) y usa la rueda o los botones +/− para el zoom.',
+  ok: 'ENTENDIDO'
+};
+function tdHelpSeen(){ try { return localStorage.getItem('ns_tdhelp') === '1'; } catch(e){ return false; } }
+function tdHelpClose(){ if (run.td) run.td.help = false; try { localStorage.setItem('ns_tdhelp', '1'); } catch(e){} if (state === 'paused') state = 'play'; }
+function tdHelpDraw(){
+  uiButtons = [];
+  ctx.fillStyle = 'rgba(4,6,18,.78)'; ctx.fillRect(0, 0, W, H);
+  const lines = TD_HELP.common.concat([TD_HELP[run.mode] || '']).filter(Boolean), fs = H < 420 ? 12 : 14, lh = fs + 5;
+  const pw = Math.min(560, W - 24), tw = pw - 44, ph0 = 56;
+  const wr = lines.map(s => wrapText(s, tw - 18, fs + 'px system-ui'));
+  const nl = wr.reduce((a, w) => a + w.length, 0), ph = Math.min(H - 16, ph0 + nl*lh + lines.length*9 + 74), px = W/2 - pw/2, py = Math.max(8, H/2 - ph/2);
+  panel(px, py, pw, ph, 18, 'rgba(150,172,214,.45)');
+  label(TD_HELP.title, W/2, py + 36, 'bold ' + (H < 420 ? 20 : 26) + 'px system-ui', '#fff', 'center', 0);
+  let y = py + ph0 + 8;
+  wr.forEach((w, i) => { ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(px + 26, y - fs*.35, 3.5, 0, 7); ctx.fill();
+    w.forEach((l, j) => { label(l, px + 38, y + j*lh, fs + 'px system-ui', '#e6ebff', 'left', 0); }); y += w.length*lh + 9; });
+  btn(W/2 - 100, py + ph - 58, 200, 44, TD_HELP.ok, tdHelpClose, {pulse: true, font: 16});
+}
+
 function tdStep(){
   const T = run.td; if (!T || run.over) return;
+  if (!T.helpShown){ T.helpShown = 1; if (!tdHelpSeen()){ T.help = true; state = 'paused'; return; } }
   T.en += tdIncome()/60;
   if (--T.wcd <= 0) tdWave();
   if (T.q.length && --T.qt <= 0){ const it = T.q.shift(); tdSpawn('b', it.u, it.f, it.o); T.qt = 22; }
@@ -340,8 +370,8 @@ function tdMini(mx, my, m){ for (const s of structs){ ctx.fillStyle = TEAM_COL[s
 function tdHud(){
   const T = run.td; if (!T) return;
   if (run.mode === 'td'){
-    const narrow = W < 700; tdTopBar(narrow ? 118 : 46);
-    tdDockCol(8, narrow ? 190 : 108, Math.max(200, H - 255 - 8 - (narrow ? 190 : 108))); tdMsgs(H - (touchMode ? 66 : 76) - 40);
+    const narrow = W < 520 || (W < 700 && H >= 500); tdTopBar(narrow ? 140 : 46);
+    tdDockCol(8, narrow ? 196 : 108, Math.max(200, H - 255 - 8 - (narrow ? 196 : 108))); tdMsgs(H - (touchMode ? 66 : 76) - 40);
   } else {
     // comandante: sin HUD de piloto
     uiButtons.length = 0;
@@ -374,6 +404,13 @@ if (typeof EN_EXACT !== 'undefined') Object.assign(EN_EXACT, {
   'Arrastra para mover la cámara · toca una plataforma para construir': 'Drag to move the camera · tap a pad to build',
   'WASD / arrastrar: cámara · rueda: zoom · clic en plataforma: construir · clic en torreta: mejorar': 'WASD / drag: camera · wheel: zoom · click pad: build · click turret: upgrade',
   'Gana una partida de Tower Defense.': 'Win a Tower Defense game.', 'Comandante': 'Commander',
+  'CÓMO SE JUEGA': 'HOW TO PLAY', 'ENTENDIDO': 'GOT IT', 'AYUDA': 'HELP',
+  'Objetivo: destruye la NODRIZA enemiga antes de que destruyan la tuya.': 'Goal: destroy the enemy MOTHERSHIP before they destroy yours.',
+  'La energía sube sola. Gástala en naves (se suman a tu flota y atacan solas) y en torretas.': 'Energy grows on its own. Spend it on ships (they join your fleet and fight by themselves) and on turrets.',
+  'Toca una plataforma libre para construir una torreta; toca una torreta para mejorarla.': 'Tap a free pad to build a turret; tap a turret to upgrade it.',
+  'Cada cierto tiempo llega una oleada enemiga cada vez más grande. Con ⚔ ATAQUE tu flota avanza hacia la Nodriza; con 🛡 DEFENSA aguanta cerca de tu base.': 'Every so often a bigger enemy wave arrives. On ⚔ ATTACK your fleet advances on the Mothership; on 🛡 DEFENSE it holds near your base.',
+  'Tú pilotas una nave: muévete y dispara para ayudar a tu flota. Si caes, reapareces.': 'You fly a ship: move and shoot to help your fleet. If you fall, you respawn.',
+  'No pilotas: arrastra para mover la cámara (o WASD) y usa la rueda o los botones +/− para el zoom.': 'No piloting: drag to move the camera (or WASD) and use the wheel or the +/− buttons to zoom.',
 });
 if (typeof EN_FRAG !== 'undefined') EN_FRAG.push(['NODO DE MANDO', 'COMMAND NODE'], ['OLEADA ', 'WAVE '], ['próxima en ', 'next in '], [' · enemigos ', ' · enemies '], ['Energía insuficiente (', 'Not enough energy ('], ['Flota completa (', 'Fleet full ('],
   ['¡Llega un DREADNOUGHT! · ', 'A DREADNOUGHT is coming! · '], [' naves enemigas', ' enemy ships'], ['Victoria · oleada ', 'Victory · wave '], ['Derrota · oleada ', 'Defeat · wave '], [' · bajas enemigas ', ' · enemy kills '], [' · naves perdidas ', ' · ships lost ']);

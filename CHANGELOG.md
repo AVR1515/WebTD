@@ -9,6 +9,13 @@ La versión se ve en el juego (esquina inferior derecha del menú, pausa y panta
 
 Para saber si corres la última versión: compara el número del juego con el de este archivo / `package.json`. Si es menor, recarga con Ctrl+F5 (o cierra y reabre la app instalada: el service worker se actualiza solo al detectar un `CACHE` nuevo).
 
+## [2.3.0] — build 70 — 2026-12-28
+Pulido previo al lanzamiento.
+- Tower Defense / TD Comandante: guía «CÓMO SE JUEGA» que aparece sola la primera vez (pausa la partida) y botón AYUDA en la pausa.
+- Menú principal: con 9 modos, la última fila de tarjetas se salía y se pisaba con los botones de abajo en móvil apaisado; ahora usa 5 columnas y cabe en 2 filas. El botón «Logros» ya no desborda su texto.
+- Lobby ancho (≈1000 px, tablet): el campo de nombre ya no tapa el botón ONLINE.
+- Tower Defense táctil: las mejoras pasan a una tira horizontal sobre la barra de vida, las cartas de evolución ya no quedan bajo la barra superior ni bajo el menú de construcción, y la barra superior ya no tapa el botón ÁRBOL en pantallas estrechas.
+
 ## [2.2.2] — build 69 — 2026-12-27
 - Táctil: el HUD de la partida (tarjeta de piloto, barras de vida/escudo/XP, ranking y bajas) se reduce ~25 % en móvil (~14 % en tablet); los botones y joysticks conservan su tamaño.
 - Táctil en móvil: la cámara se aleja un 15 % para ver más mapa.
